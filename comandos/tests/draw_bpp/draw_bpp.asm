@@ -6,7 +6,8 @@
 ;              RGB565 a 16 bpp), y del contrato CF de los cuatro cval
 ;              gráficos tras la migración a opción B. Incluye los tamaños
 ;              no válidos de lib_draw_rectcval (W/H negativos o cero, y
-;              valores que desbordarían X+W en int32).
+;              valores que desbordarían X+W en int32) y el recorte de
+;              lib_draw_linecval con coordenadas enormes.
 ;              Usa un framebuffer FALSO en memoria (8x4, pitch con padding),
 ;              relleno con sentinela 0xA5, y verifica byte a byte qué se
 ;              escribió y qué quedó intacto. No requiere framebuffer ni sudo.
@@ -49,6 +50,7 @@ section .data
     msg_sep_pack db "--- color_pack (canales por modo) ---", 10, 0
     msg_sep_cval db "--- draw cval (contrato CF, opcion B) ---", 10, 0
     msg_sep_rect db "--- rectcval (tamanos no validos y extremos) ---", 10, 0
+    msg_sep_line db "--- linecval (coordenadas enormes) ---", 10, 0
 
     ; Patrones esperados en memoria (little-endian, byte a byte)
     patron_rect32 db 0x44, 0x33, 0x22, 0x11, 0x44, 0x33, 0x22, 0x11
@@ -98,6 +100,13 @@ section .data
     t_r5 db 'rectcval X+W desborda int32, X fuera: CF=1, nada escrito', 0
     t_r6 db 'rectcval W,H=INT32_MAX desde (6,3): CF=0, recorta a 2x1', 0
     t_r7 db 'rectcval X,Y negativos con W,H=INT32_MAX: llena la pantalla', 0
+
+    ; --- Descripciones: linecval con coordenadas enormes ---
+    t_l1 db 'linecval diagonal +-100000: CF=0, dibuja (0,0)..(3,3)', 0
+    t_l2 db 'linecval diagonal INT32_MIN..INT32_MAX: CF=0, (0,0)..(3,3)', 0
+    t_l3 db 'linecval horizontal INT32_MIN..INT32_MAX: fila 1 completa', 0
+    t_l4 db 'linecval lejana que no toca la pantalla: CF=1, nada escrito', 0
+
 
 section .bss
     fallos resd 1
@@ -636,6 +645,89 @@ _start:
     call .imprimir
 
     ; =========================================================================
+    ; LINECVAL — coordenadas enormes
+    ; Antes de la corrección el recorte interpolaba en 32 bits: l1 y l2 se
+    ; rechazaban con CF=1 aunque la línea cruza la pantalla.
+    ; =========================================================================
+    mov rdi, msg_sep_line
+    call print_string
+
+    ; l1: y = x de (-100000,-100000) a (100000,100000) → (0,0),(1,1),(2,2),(3,3)
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, -100000
+    mov edx, -100000
+    mov ecx, 100000
+    mov r8d, 100000
+    mov r9d, 0x11223344
+    call lib_draw_linecval
+    call .diagonal_dibujada
+    mov rdi, t_l1
+    call .imprimir
+
+    ; l2: la misma diagonal con los extremos de int32 (el producto intermedio
+    ; del recorte necesita más de 64 bits)
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, 0x80000000
+    mov edx, 0x80000000
+    mov ecx, 0x7FFFFFFF
+    mov r8d, 0x7FFFFFFF
+    mov r9d, 0x11223344
+    call lib_draw_linecval
+    call .diagonal_dibujada
+    mov rdi, t_l2
+    call .imprimir
+
+    ; l3: horizontal en Y=1 de INT32_MIN a INT32_MAX → los 8 píxeles de la
+    ; fila 1 (offset 36..67) y nada más
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, 0x80000000
+    mov edx, 1
+    mov ecx, 0x7FFFFFFF
+    mov r8d, 1
+    mov r9d, 0x11223344
+    call lib_draw_linecval
+    setc r14b
+    call .contar_sucios
+    xor eax, ANCHO*4
+    movzx edx, r14b
+    or eax, edx
+    mov edx, dword [fbuf + PITCH32]            ; (0,1)
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + PITCH32 + 28]       ; (7,1)
+    xor edx, 0x11223344
+    or eax, edx
+    call .registrar
+    mov rdi, t_l3
+    call .imprimir
+
+    ; l4: de (-100000,-100000) a (100000,100050): pasa por (0,25), fuera por
+    ; abajo. Los extremos no comparten región, así que obliga a recortar
+    ; antes de poder rechazar.
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, -100000
+    mov edx, -100000
+    mov ecx, 100000
+    mov r8d, 100050
+    mov r9d, 0x11223344
+    call lib_draw_linecval
+    call .rechazado_e_intacto
+    mov rdi, t_l4
+    call .imprimir
+
+    ; =========================================================================
     ; RESULTADO FINAL
     ; =========================================================================
     call print_nl
@@ -713,6 +805,31 @@ _start:
     call .contar_sucios
     movzx edx, r14b
     or eax, edx                        ; ZF=1 solo si CF=1 y 0 bytes sucios
+    call .registrar
+    ret
+
+; .diagonal_dibujada — llamar justo tras un linecval que debía dibujar la
+; diagonal (0,0),(1,1),(2,2),(3,3) a 32 bpp. Registra el caso como correcto
+; solo si CF=0, esos 4 píxeles tienen el color y no hay más bytes escritos.
+; ENTRADA: CF tal como lo dejó el cval.
+.diagonal_dibujada:
+    setc r14b                          ; 1 si CF=1 (mal: debía dibujar)
+    call .contar_sucios
+    xor eax, 16                        ; exactamente 4 píxeles = 16 bytes
+    movzx edx, r14b
+    or eax, edx
+    mov edx, dword [fbuf + 0]
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + PITCH32 + 4]
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + 2*PITCH32 + 8]
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + 3*PITCH32 + 12]
+    xor edx, 0x11223344
+    or eax, edx
     call .registrar
     ret
 

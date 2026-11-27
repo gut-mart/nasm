@@ -7,6 +7,12 @@
 ;            ESI = X1  EDX = Y1  ECX = X2  R8D = Y2  R9D = Color
 ;   Salida:  CF = 0 si se dibujó algo (línea dentro o recortada parcialmente).
 ;            CF = 1 si la línea está totalmente fuera de pantalla.
+; RANGO: acepta cualquier coordenada int32. El recorte se calcula en 64 bits
+;        con producto intermedio de 128 bits, así que no desborda.
+; CORRECCIÓN: el recorte hacía la interpolación en 32 bits (imul/idiv de
+;             32 bits). Con coordenadas por encima de ~46.000 el producto
+;             desbordaba y una línea que cruzaba la pantalla se rechazaba con
+;             CF=1 (p. ej. de (-100000,-100000) a (100000,100000)).
 ; CORRECCIÓN: Epílogo unificado sin mezclar leave con pops manuales.
 ;             Las variables locales se acceden via RBP con offsets negativos
 ;             desde el frame establecido al inicio.
@@ -129,10 +135,12 @@ lib_draw_linecval:
     mov eax, r9d                        ; usar code2
 
 .clip_con_code:
-    mov r10d, dword [rbp - 48]          ; x1
-    mov r11d, dword [rbp - 52]          ; y1
-    mov ecx,  dword [rbp - 56]          ; x2
-    mov edx,  dword [rbp - 60]          ; y2
+    ; Coordenadas extendidas a 64 bits: las diferencias (dx, dy, distancia al
+    ; borde) pueden necesitar 33 bits y no caben en int32.
+    movsxd r10, dword [rbp - 48]        ; x1
+    movsxd r11, dword [rbp - 52]        ; y1
+    movsxd r8,  dword [rbp - 56]        ; x2
+    movsxd r9,  dword [rbp - 60]        ; y2
 
     test eax, CS_TOP
     jnz .clip_top
@@ -141,61 +149,67 @@ lib_draw_linecval:
     test eax, CS_LEFT
     jnz .clip_left
 
+    ; En los cuatro casos: nuevo = base + delta * distancia / divisor.
+    ; `imul r64` deja el producto exacto en RDX:RAX (128 bits) e `idiv r64`
+    ; lo divide; el cociente cabe siempre porque |distancia| <= |divisor|.
+    ; El divisor no puede ser 0: si ambos extremos compartieran la coordenada
+    ; del eje recortado, tendrían el mismo código y se habría rechazado antes.
+
 .clip_right:
+    ; y = y1 + (y2-y1) * (xmax-x1) / (x2-x1),  x = xmax
     mov esi, r14d
-    mov eax, edx
-    sub eax, r11d
-    mov r13d, r14d
-    sub r13d, r10d
-    imul eax, r13d
-    mov r13d, ecx
-    sub r13d, r10d
-    cdq
-    idiv r13d
-    add eax, r11d
+    mov rax, r9
+    sub rax, r11                        ; dy
+    movsxd r13, r14d
+    sub r13, r10                        ; xmax - x1
+    imul r13
+    mov r13, r8
+    sub r13, r10                        ; dx
+    idiv r13
+    add rax, r11                        ; EAX = y nuevo (cabe en int32)
     jmp .guardar
 
 .clip_left:
+    ; y = y1 + (y2-y1) * (0-x1) / (x2-x1),  x = 0
     xor esi, esi
-    mov eax, edx
-    sub eax, r11d
-    mov r13d, r10d
-    neg r13d
-    imul eax, r13d
-    mov r13d, ecx
-    sub r13d, r10d
-    cdq
-    idiv r13d
-    add eax, r11d
+    mov rax, r9
+    sub rax, r11                        ; dy
+    mov r13, r10
+    neg r13                             ; 0 - x1
+    imul r13
+    mov r13, r8
+    sub r13, r10                        ; dx
+    idiv r13
+    add rax, r11
     jmp .guardar
 
 .clip_bottom:
-    mov eax, ecx
-    sub eax, r10d
-    mov r13d, r15d
-    sub r13d, r11d
-    imul eax, r13d
-    mov r13d, edx
-    sub r13d, r11d
-    cdq
-    idiv r13d
-    add eax, r10d
-    mov esi, eax
+    ; x = x1 + (x2-x1) * (ymax-y1) / (y2-y1),  y = ymax
+    mov rax, r8
+    sub rax, r10                        ; dx
+    movsxd r13, r15d
+    sub r13, r11                        ; ymax - y1
+    imul r13
+    mov r13, r9
+    sub r13, r11                        ; dy
+    idiv r13
+    add rax, r10
+    mov esi, eax                        ; ESI = x nuevo
     mov eax, r15d
     jmp .guardar
 
 .clip_top:
-    mov eax, ecx
-    sub eax, r10d
-    mov r13d, r11d
-    neg r13d
-    imul eax, r13d
-    mov r13d, edx
-    sub r13d, r11d
-    cdq
-    idiv r13d
-    add eax, r10d
-    mov esi, eax
+    ; x = x1 + (x2-x1) * (0-y1) / (y2-y1),  y = 0
+    mov rax, r8
+    sub rax, r10                        ; dx
+    mov r13, r11
+    neg r13                             ; 0 - y1
+    imul r13
+    mov r13, r9
+    sub r13, r11                        ; dy
+    idiv r13
+    add rax, r10
+    mov esi, eax                        ; ESI = x nuevo
     xor eax, eax
 
 .guardar:
