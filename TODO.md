@@ -493,3 +493,40 @@ el corregido devuelve -1).
 - `lib/graph/core/lib_fb_core.asm`
 - `comandos/tests/draw_bpp/draw_bpp.asm`, `comandos/tests/fb_bmp/fb_bmp.asm`
 - `tests/run_tests.sh`
+
+---
+
+### Recorte de líneas con coordenadas grandes y radio de círculo sin tope
+
+**Resuelto:** 2026-11-27
+
+**Descripción:**
+Dos fallos más de la misma revisión de código:
+
+1. `lib_draw_linecval` interpolaba el recorte Cohen-Sutherland en 32 bits.
+   Con coordenadas por encima de ~46.000 el producto desbordaba: la línea de
+   (-100000,-100000) a (100000,100000) se rechazaba con CF=1 aunque cruza la
+   pantalla, y con los extremos de int32 el `idiv` lanzaba #DE (SIGFPE).
+2. `lib_draw_circlecval` no acotaba el radio. El motor recorre un octante
+   completo (~0,7·R pasos, 8 píxeles cada uno) sea visible o no: con un radio
+   de 2.000 millones `draw_circle` tardaba minutos y parecía colgado.
+
+**Solución aplicada:**
+1. El recorte trabaja en 64 bits con producto intermedio de 128 bits
+   (`imul r64` / `idiv r64`): exacto para cualquier coordenada int32.
+2. `circlecval` rechaza con CF=1 los radios por encima de
+   `CIRCLE_RADIO_MAX` = 2^20 (1.048.576 px).
+
+Tests: 7 casos nuevos en `draw_bpp` (43 en total). Además, comparación
+puntual de 250 líneas aleatorias con coordenadas pequeñas entre el recorte
+anterior y el nuevo: resultado idéntico byte a byte.
+
+**Limitación conocida (no es regresión):** los extremos recortados se truncan
+a píxeles enteros, así que una línea que viene de muy lejos puede desviarse
+1 o 2 píxeles de la recta ideal. Corregirlo exigiría arrancar Bresenham con
+el error acumulado del punto de recorte en vez de reiniciarlo.
+
+**Ubicación:**
+- `lib/graph/draw/line/lib_draw_linecval.asm`
+- `lib/graph/draw/circle/lib_draw_circlecval.asm`
+- `comandos/tests/draw_bpp/draw_bpp.asm`

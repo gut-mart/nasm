@@ -181,8 +181,9 @@ make test              # Suite completa
 ./bin/math_int32       # Solo tests de lib/math/int32 (54 casos: fast + cval)
 ./bin/string_int32     # Solo tests de lib/cnv/string_int32 (26 casos: fast + cval)
 ./bin/draw_bpp         # Solo tests de dibujado y color_pack por bpp 16/24/32
-                       # (36 casos, framebuffer falso en memoria), contrato CF
-                       # y tamaños no válidos de rectcval
+                       # (43 casos, framebuffer falso en memoria), contrato CF,
+                       # tamaños no válidos de rectcval, coordenadas enormes
+                       # en linecval y límite de radio de circlecval
 ./bin/fb_bmp           # Solo tests de lib_bmp_write (fila de 4000 px) y del
                        # control de errores de fb_map (11 casos)
 ```

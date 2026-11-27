@@ -213,6 +213,16 @@ Los `fast` asumen coordenadas válidas.
 `H <= 0`. Acepta cualquier valor int32 en X, Y, W y H: el recorte no calcula
 `X + W`, así que no desborda con valores extremos.
 
+`lib_draw_linecval` acepta también cualquier coordenada int32: el recorte
+Cohen-Sutherland interpola en 64 bits con producto intermedio de 128 bits.
+Los extremos recortados se truncan a píxeles enteros, así que una línea que
+viene de muy lejos puede desviarse 1 o 2 píxeles de la recta ideal.
+
+`lib_draw_circlecval` admite radios de 1 a 2^20 (`CIRCLE_RADIO_MAX`,
+1.048.576 px). Con un radio mayor, o `<= 0`, devuelve CF=1 sin dibujar: el
+motor recorre un octante completo (~0,7·R pasos) aunque el círculo no sea
+visible, y sin tope un radio enorme tardaba minutos.
+
 **Profundidad de color (bpp):** las primitivas leen `ScreenInfo.bpp` y soportan
 16, 24 y 32 bpp. El color que reciben es el **patrón de bits nativo del
 framebuffer**, no un RGB abstracto:

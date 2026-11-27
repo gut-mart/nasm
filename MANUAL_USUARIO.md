@@ -106,7 +106,8 @@ sudo ~/bin/draw_rect -50 -50 200 200 0x00FF00   # recortado en la esquina
 ### draw_line
 
 Dibuja una línea entre dos puntos con clipping Cohen-Sutherland. Si queda
-totalmente fuera de pantalla, se ignora (exit 0).
+totalmente fuera de pantalla, se ignora (exit 0). Los extremos pueden estar
+todo lo lejos que se quiera (cualquier entero de 32 bits).
 
 ```bash
 sudo ~/bin/draw_line 0 0 1279 799 0xFFFFFF       # diagonal blanca
@@ -116,7 +117,8 @@ sudo ~/bin/draw_line -100 -100 500 500 0xFF0000  # recortada en la esquina
 ### draw_circle
 
 Dibuja un círculo dado su centro y radio con clipping. El centro puede estar
-fuera de pantalla. Si queda totalmente fuera, se ignora (exit 0).
+fuera de pantalla. Si queda totalmente fuera, se ignora (exit 0). El radio
+debe estar entre 1 y 1048576; fuera de ese rango no dibuja nada (exit 0).
 
 ```bash
 sudo ~/bin/draw_circle 640 400 200 0x00FFFF   # círculo cian centrado
