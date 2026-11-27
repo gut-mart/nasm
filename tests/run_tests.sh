@@ -321,6 +321,7 @@ test_command_compiles "comandos/monitor/draw_pixel/draw_pixel.asm"
 test_command_compiles "comandos/monitor/draw_rect/draw_rect.asm"
 test_command_compiles "comandos/monitor/draw_line/draw_line.asm"
 test_command_compiles "comandos/monitor/draw_circle/draw_circle.asm"
+test_command_compiles "comandos/monitor/screenshot/screenshot.asm"
 test_command_compiles "comandos/chrono/bench_rect/bench_rect.asm"
 
 # --- tools/math ---
@@ -338,6 +339,7 @@ section "Compilación de tests unitarios"
 test_command_compiles "comandos/tests/math_int32/math_int32.asm"
 test_command_compiles "comandos/tests/string_int32/string_int32.asm"
 test_command_compiles "comandos/tests/draw_bpp/draw_bpp.asm"
+test_command_compiles "comandos/tests/fb_bmp/fb_bmp.asm"
 
 # --- Sección 4: Comportamiento ante -h (ayuda) ---
 section "Respuesta a -h (ayuda)"
@@ -347,6 +349,7 @@ test_command_help "draw_pixel"
 test_command_help "draw_rect"
 test_command_help "draw_line"
 test_command_help "draw_circle"
+test_command_help "screenshot"
 test_command_help "bench_rect"
 test_command_help "abs"
 test_command_help "min"
@@ -408,6 +411,7 @@ section "Tests unitarios de librerías"
 test_unit_binary "math_int32"
 test_unit_binary "string_int32"
 test_unit_binary "draw_bpp"
+test_unit_binary "fb_bmp"
 
 # --- Sección 7: Targets del Makefile ---
 section "Targets del Makefile"

@@ -5,7 +5,8 @@
 ; CONTRATO:
 ;   Entrada: RDI = ScreenInfo (mapeada con fb_map)
 ;            RSI = puntero a ruta del archivo (cadena NUL)
-;   Salida:  RAX = 0 éxito, RAX = -1 error de archivo.
+;   Salida:  RAX = 0 éxito, RAX = -1 error de archivo o ancho no admitido
+;            (ancho <= 0 o > BMP_ANCHO_MAX; en ese caso no se crea el archivo).
 ; SOPORTE bpp: lee ScreenInfo.bpp y recorre el framebuffer con el tamaño real
 ;   de píxel (2/3/4 bytes). A 32/24 bpp copia B,G,R directos; a 16 bpp
 ;   desempaqueta cada canal con los offsets y longitudes de ScreenInfo
@@ -18,6 +19,12 @@
 ; CORRECCIÓN v5: cada fila se lee desde ptr_mem + fila*pitch en lugar de
 ;                asumir filas contiguas (pitch == ancho*bytes). En hardware
 ;                con padding de fila la imagen salía escalonada.
+;
+; CORRECCIÓN v6: el buffer de fila era un bloque fijo en .bss de 5763 bytes
+;                (1920 px). Con pantallas más anchas el bucle de píxeles
+;                escribía fuera del buffer: corrupción silenciosa a 2560 px y
+;                SIGSEGV a 3840 px. Ahora se reserva en la pila con el tamaño
+;                real de la fila BMP, y el ancho se valida contra BMP_ANCHO_MAX.
 ; ==============================================================================
 
 %include "lib/constants.inc"
@@ -33,13 +40,14 @@
 %define BMP_PLANES      1
 %define BMP_BPP         24
 %define BMP_COMPRESSION 0
-%define ROW_BUFFER_SIZE 5763
+; Ancho máximo admitido. Acota la reserva de pila del buffer de fila
+; (16384 * 3 = 49152 bytes) y evita desbordar los cálculos de tamaño.
+%define BMP_ANCHO_MAX   16384
 
 default rel
 
 section .bss
     bmp_header  resb 54
-    row_buffer  resb ROW_BUFFER_SIZE
 
 section .text
     global lib_bmp_write
@@ -55,6 +63,7 @@ section .text
 ;   [rbp - 56] = bytes por fila + padding (qword)
 ;   [rbp - 64] = pitch del framebuffer    (qword)
 ;   [rbp - 72] = bytes por píxel          (qword)
+;   [rbp - 80] = puntero al buffer de fila (qword, reservado en la pila)
 ;   R10D = fila actual
 ;   R11  = contador píxeles / padding
 ; ------------------------------------------------------------------------------
@@ -66,13 +75,19 @@ lib_bmp_write:
     push r13
     push r14
     push r15
-    sub rsp, 32             ; ver mapa de registros
+    sub rsp, 40             ; ver mapa de registros
 
     mov r12, rdi
     mov r13, rsi
 
     mov r14d, dword [r12 + ScreenInfo.width]
     mov r15d, dword [r12 + ScreenInfo.height]
+
+    ; --- validar el ancho antes de reservar nada ni crear el archivo ---
+    test r14d, r14d
+    jle .error
+    cmp r14d, BMP_ANCHO_MAX
+    jg .error
 
     ; --- pitch y bytes por píxel del framebuffer real ---
     mov eax, dword [r12 + ScreenInfo.pitch]
@@ -89,6 +104,11 @@ lib_bmp_write:
     ; Guardar como QWORD para leer como qword después sin basura en bits altos
     movzx rax, eax                  ; zero-extend a 64 bits
     mov qword [rbp - 56], rax       ; guardar qword limpio
+
+    ; --- buffer de fila en la pila, del tamaño real de la fila BMP ---
+    sub rsp, rax
+    and rsp, -16
+    mov qword [rbp - 80], rsp
 
     ; --- tamaño datos imagen ---
     mov eax, dword [rbp - 56]
@@ -149,7 +169,7 @@ lib_bmp_write:
     add rax, qword [r12 + ScreenInfo.ptr_mem]
     mov rbx, rax
 
-    lea rdi, [row_buffer]
+    mov rdi, qword [rbp - 80]       ; inicio del buffer de fila
     mov r11d, r14d
 
     ; Despacho por bytes por píxel (una vez por fila)
@@ -218,7 +238,7 @@ lib_bmp_write:
 
 .pixeles_fin:
     ; calcular padding = bytes_por_fila - (ancho * 3)
-    lea rsi, [row_buffer]
+    mov rsi, qword [rbp - 80]
     mov rdx, rdi
     sub rdx, rsi                    ; rdx = ancho * 3 (bytes escritos)
     mov r11, qword [rbp - 56]       ; r11 = bytes_por_fila (qword limpio)
@@ -233,7 +253,7 @@ lib_bmp_write:
 
     ; escribir fila
     mov rdi, qword [rbp - 48]
-    lea rsi, [row_buffer]
+    mov rsi, qword [rbp - 80]
     mov rdx, qword [rbp - 56]
     mov rax, SYS_WRITE
     syscall
@@ -257,7 +277,7 @@ lib_bmp_write:
 .error:
     mov rax, -1
 .fin:
-    add rsp, 32
+    lea rsp, [rbp - 40]     ; descarta locales y buffer de fila (tamaño variable)
     pop r15
     pop r14
     pop r13
