@@ -4,7 +4,9 @@
 ;              lib_draw_pixelfast y lib_draw_rectfast, del empaquetado de
 ;              color por canales de lib_color_pack (identidad a 24/32 bpp,
 ;              RGB565 a 16 bpp), y del contrato CF de los cuatro cval
-;              gráficos tras la migración a opción B.
+;              gráficos tras la migración a opción B. Incluye los tamaños
+;              no válidos de lib_draw_rectcval (W/H negativos o cero, y
+;              valores que desbordarían X+W en int32).
 ;              Usa un framebuffer FALSO en memoria (8x4, pitch con padding),
 ;              relleno con sentinela 0xA5, y verifica byte a byte qué se
 ;              escribió y qué quedó intacto. No requiere framebuffer ni sudo.
@@ -46,6 +48,7 @@ section .data
     msg_sep_fast db "--- draw fast (escritura por bpp) ---", 10, 0
     msg_sep_pack db "--- color_pack (canales por modo) ---", 10, 0
     msg_sep_cval db "--- draw cval (contrato CF, opcion B) ---", 10, 0
+    msg_sep_rect db "--- rectcval (tamanos no validos y extremos) ---", 10, 0
 
     ; Patrones esperados en memoria (little-endian, byte a byte)
     patron_rect32 db 0x44, 0x33, 0x22, 0x11, 0x44, 0x33, 0x22, 0x11
@@ -86,6 +89,15 @@ section .data
     t_c6 db 'linecval fuera     CF=1', 0
     t_c7 db 'circlecval dentro  CF=0', 0
     t_c8 db 'circlecval fuera   CF=1', 0
+
+    ; --- Descripciones: rectcval con tamaños no válidos o extremos ---
+    t_r1 db 'rectcval W negativo: CF=1, nada escrito', 0
+    t_r2 db 'rectcval H negativo: CF=1, nada escrito', 0
+    t_r3 db 'rectcval W=0: CF=1, nada escrito', 0
+    t_r4 db 'rectcval H=0: CF=1, nada escrito', 0
+    t_r5 db 'rectcval X+W desborda int32, X fuera: CF=1, nada escrito', 0
+    t_r6 db 'rectcval W,H=INT32_MAX desde (6,3): CF=0, recorta a 2x1', 0
+    t_r7 db 'rectcval X,Y negativos con W,H=INT32_MAX: llena la pantalla', 0
 
 section .bss
     fallos resd 1
@@ -502,6 +514,128 @@ _start:
     call .imprimir
 
     ; =========================================================================
+    ; RECTCVAL — tamaños no válidos y valores extremos
+    ; Antes de la corrección, r1, r2, r5 y r6 acababan en SIGSEGV: el valor
+    ; llegaba sin recortar a lib_draw_rectfast.
+    ; =========================================================================
+    mov rdi, msg_sep_rect
+    call print_string
+
+    ; r1: W negativo con el origen dentro → CF=1 y framebuffer intacto
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, 2
+    mov edx, 1
+    mov ecx, -5
+    mov r8d, 2
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    call .rechazado_e_intacto
+    mov rdi, t_r1
+    call .imprimir
+
+    ; r2: H negativo
+    lea rdi, [sinfo]
+    mov esi, 2
+    mov edx, 1
+    mov ecx, 2
+    mov r8d, -5
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    call .rechazado_e_intacto
+    mov rdi, t_r2
+    call .imprimir
+
+    ; r3: W = 0
+    lea rdi, [sinfo]
+    mov esi, 2
+    mov edx, 1
+    xor ecx, ecx
+    mov r8d, 2
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    call .rechazado_e_intacto
+    mov rdi, t_r3
+    call .imprimir
+
+    ; r4: H = 0
+    lea rdi, [sinfo]
+    mov esi, 2
+    mov edx, 1
+    mov ecx, 2
+    xor r8d, r8d
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    call .rechazado_e_intacto
+    mov rdi, t_r4
+    call .imprimir
+
+    ; r5: X y W enormes: X+W desborda int32 a negativo. X está fuera → CF=1
+    lea rdi, [sinfo]
+    mov esi, 0x7FFFFFF0
+    xor edx, edx
+    mov ecx, 0x7FFFFFF0
+    mov r8d, 2
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    call .rechazado_e_intacto
+    mov rdi, t_r5
+    call .imprimir
+
+    ; r6: origen dentro (6,3) con W,H = INT32_MAX → se recorta a 2x1.
+    ; Offset de (6,3) a 32 bpp: 3*36 + 6*4 = 132. Solo 8 bytes escritos.
+    lea rdi, [sinfo]
+    mov esi, 6
+    mov edx, 3
+    mov ecx, 0x7FFFFFFF
+    mov r8d, 0x7FFFFFFF
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    setc r14b                          ; 1 si CF=1 (mal: debía dibujar)
+    call .contar_sucios
+    xor eax, 8                         ; exactamente 2 píxeles = 8 bytes
+    movzx edx, r14b
+    or eax, edx
+    mov edx, dword [fbuf + 132]
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + 136]
+    xor edx, 0x11223344
+    or eax, edx
+    call .registrar
+    mov rdi, t_r6
+    call .imprimir
+
+    ; r7: (-3,-2) con W,H = INT32_MAX → cubre los 8x4 píxeles visibles y
+    ; respeta el padding de cada fila: 4 filas * 32 bytes = 128 bytes escritos.
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, -3
+    mov edx, -2
+    mov ecx, 0x7FFFFFFF
+    mov r8d, 0x7FFFFFFF
+    mov r9d, 0x11223344
+    call lib_draw_rectcval
+    setc r14b
+    call .contar_sucios
+    xor eax, ANCHO*ALTO*4
+    movzx edx, r14b
+    or eax, edx
+    mov edx, dword [fbuf + 0]          ; primer píxel
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + 3*PITCH32 + 28]   ; último píxel (7,3)
+    xor edx, 0x11223344
+    or eax, edx
+    call .registrar
+    mov rdi, t_r7
+    call .imprimir
+
+    ; =========================================================================
     ; RESULTADO FINAL
     ; =========================================================================
     call print_nl
@@ -553,6 +687,33 @@ _start:
     inc rax
     dec ecx
     jnz .prep_fill
+    ret
+
+; .contar_sucios — cuenta los bytes de fbuf que ya no valen la sentinela.
+; SALIDA: EAX = número de bytes modificados (0 = framebuffer intacto).
+.contar_sucios:
+    lea rsi, [fbuf]
+    mov ecx, 256
+    xor eax, eax
+.cs_bucle:
+    cmp byte [rsi], SENTINELA
+    je .cs_sig
+    inc eax
+.cs_sig:
+    inc rsi
+    dec ecx
+    jnz .cs_bucle
+    ret
+
+; .rechazado_e_intacto — llamar justo tras un cval que debía rechazar.
+; Registra el caso como correcto solo si CF=1 Y fbuf sigue intacto.
+; ENTRADA: CF tal como lo dejó el cval.
+.rechazado_e_intacto:
+    setnc r14b                         ; 1 si CF=0 (mal: debía rechazar)
+    call .contar_sucios
+    movzx edx, r14b
+    or eax, edx                        ; ZF=1 solo si CF=1 y 0 bytes sucios
+    call .registrar
     ret
 
 ; .registrar — ZF=1 → pasa, ZF=0 → falla. Guarda el estado en R15B.

@@ -72,7 +72,7 @@ lib_draw_rectfast:
 
     ; --- 16 bpp: 2 bytes bajos del color por píxel ---
 .bucle_y16:
-    mov rax, rcx                    ; RAX = W (reiniciar contador de columnas)
+    mov eax, ecx                    ; RAX = W (solo ECX: los bits altos de RCX no son fiables)
 .bucle_x16:
     mov word [r10], r9w             ; Escribir los 2 bytes bajos del color
     add r10, 2                      ; Avanzar 1 píxel (2 bytes)
@@ -88,7 +88,7 @@ lib_draw_rectfast:
     mov edx, r9d                    ; EDX libre: Y ya se consumió en el offset
     shr edx, 16                     ; DL = byte 2 del color (R)
 .bucle_y24:
-    mov rax, rcx                    ; RAX = W (reiniciar contador de columnas)
+    mov eax, ecx                    ; RAX = W (solo ECX: los bits altos de RCX no son fiables)
 .bucle_x24:
     mov word [r10], r9w             ; Escribir bytes 0-1 del color (B, G)
     mov byte [r10 + 2], dl          ; Escribir byte 2 del color (R)
@@ -103,7 +103,7 @@ lib_draw_rectfast:
     ; --- 32 bpp: los 4 bytes del color por píxel (caso común) ---
 .modo32:
 .bucle_y32:
-    mov rax, rcx                    ; RAX = W (reiniciar contador de columnas)
+    mov eax, ecx                    ; RAX = W (solo ECX: los bits altos de RCX no son fiables)
 .bucle_x32:
     mov dword [r10], r9d            ; Escribir los 4 bytes del color
     add r10, 4                      ; Avanzar 1 píxel (4 bytes)
