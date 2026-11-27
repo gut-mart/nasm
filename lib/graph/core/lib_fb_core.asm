@@ -1,9 +1,12 @@
 ; ==============================================================================
 ; RUTA: ./lib/graph/core/lib_fb_core.asm
 ; CORRECCIONES:
-;   - fb_map: Comprobación de error de mmap cambiada de 'jl' a 'cmp rax, -1 / je'
-;             ya que mmap devuelve MAP_FAILED (0xFFFFFFFFFFFFFFFF) que como valor
-;             sin signo de 64 bits NO es negativo en sentido estricto.
+;   - fb_map: el error de mmap se detecta con 'cmp rax, -4095 / jae'. La syscall
+;             directa NO devuelve MAP_FAILED (-1): eso es convención de libc.
+;             Devuelve -errno (-EINVAL = -22, -ENOMEM = -12, -ENODEV = -19...),
+;             es decir, un valor sin signo en [-4095, -1]. La comparación
+;             anterior contra -1 solo detectaba EPERM; cualquier otro fallo
+;             se daba por bueno y ptr_mem quedaba con un puntero basura.
 ; ==============================================================================
 
 %include "lib/constants.inc"
@@ -16,8 +19,9 @@ default rel
 %define FBIOGET_VSCREENINFO 0x4600
 %define FBIOGET_FSCREENINFO 0x4602
 
-; MAP_FAILED es el valor que devuelve mmap en caso de error (-1 como sin signo de 64 bits)
-%define MAP_FAILED -1
+; Una syscall de Linux señala error devolviendo -errno: un valor sin signo en
+; el rango [-4095, -1]. Cualquier resultado >= MAX_ERRNO_NEG (sin signo) es error.
+%define MAX_ERRNO_NEG -4095
 
 section .bss
     terminal_winsize resw 4
@@ -154,12 +158,11 @@ fb_map:
     mov rax, SYS_MMAP
     syscall
 
-    ; CORRECCIÓN: mmap devuelve MAP_FAILED (-1 sin signo, 0xFFFFFFFFFFFFFFFF) en error.
-    ; La comparación anterior con 'cmp rax, 0 / jl' era ambigua para punteros altos.
-    ; La forma canónica y correcta es comparar directamente contra -1.
-    cmp rax, MAP_FAILED
-    je .cerrar_map
-    
+    ; mmap devuelve la dirección mapeada o -errno. Comparación SIN signo:
+    ; las direcciones válidas quedan siempre por debajo de -4095.
+    cmp rax, MAX_ERRNO_NEG
+    jae .cerrar_map
+
     mov [r12 + ScreenInfo.ptr_mem], rax
     sys_close rbx
     mov rax, 0
