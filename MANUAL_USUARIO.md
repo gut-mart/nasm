@@ -95,7 +95,8 @@ sudo ~/bin/draw_pixel -10 -10 0xFF0000   # fuera de pantalla, ignorado
 ### draw_rect
 
 Dibuja un rectángulo sólido. Recorta automáticamente (clipping) la parte que
-quede fuera de pantalla. Si queda totalmente fuera, se ignora (exit 0).
+quede fuera de pantalla. Si queda totalmente fuera, o si el ancho o el alto
+son cero o negativos, no dibuja nada (exit 0).
 
 ```bash
 sudo ~/bin/draw_rect 0 0 1280 800 0xFF0000      # pantalla completa en rojo

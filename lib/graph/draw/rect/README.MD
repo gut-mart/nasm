@@ -11,7 +11,8 @@ Fiel a la **Arquitectura de Dos Capas** del framework, la funcionalidad está di
    * **Comportamiento:** No se limita a abortar si la figura se sale. Implementa un algoritmo de **Clipping** (Recorte) matemático:
      * Si `X` o `Y` son negativos, recorta el Ancho (`W`) o el Alto (`H`) por la izquierda/arriba y empuja el origen a `0`.
      * Si `X + W` o `Y + H` exceden la resolución, recorta `W` y `H` por la derecha/abajo.
-     * Si la figura queda totalmente fuera, aborta silenciosamente.
+     * Si `W <= 0` o `H <= 0`, no dibuja nada y devuelve `CF=1`.
+     * Si la figura queda totalmente fuera, no dibuja nada y devuelve `CF=1`.
      * Si es válida o se ha recortado con éxito, realiza un *Tail Call* (`jmp`) a la Capa 2.
 
 2. **Capa 2: El Motor Lineal Rápido (`lib_draw_rectfast.asm`)**

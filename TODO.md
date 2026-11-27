@@ -451,3 +451,45 @@ lógico de rango añadidos a `run_tests.sh`. Suite total: 78 tests.
 - `comandos/tests/string_int32/string_int32.asm`
 - `tests/run_tests.sh`
 - `MANUAL_USUARIO.md`, `MANUAL_PROGRAMADOR.md` (rangos documentados)
+
+---
+
+### Tres fallos de memoria en la capa gráfica (revisión de código)
+
+**Resuelto:** 2026-11-27
+
+**Descripción:**
+Una revisión completa del código encontró tres fallos que la suite no cubría:
+
+1. `lib_draw_rectcval` no validaba `W`/`H` negativos ni el desbordamiento de
+   `X + W` (o `Y + H`) en int32. El valor llegaba sin recortar a
+   `lib_draw_rectfast`, que lo recorría como ~2^32 píxeles: SIGSEGV.
+   `draw_rect 10 10 -5 5 0xFF0000` lo disparaba desde la línea de comandos.
+2. `lib_bmp_write` usaba un buffer de fila fijo de 5763 bytes (1920 px) sin
+   comprobar el ancho: corrupción silenciosa a 2560 px y SIGSEGV a 3840 px.
+3. `fb_map` comparaba el resultado de `mmap` con -1 (convención de libc). La
+   syscall directa devuelve `-errno`, así que solo detectaba EPERM; cualquier
+   otro fallo se daba por bueno con un puntero basura en `ptr_mem`.
+
+**Solución aplicada:**
+1. `rectcval` rechaza `W <= 0` y `H <= 0` (CF=1) y recorta comparando `W`
+   contra `ancho - X` en lugar de calcular `X + W`. `rectfast` toma el
+   contador de columnas de `ECX`, no de `RCX`. Cambio de contrato: `W = 0` o
+   `H = 0` devuelve ahora CF=1 (antes CF=0 sin dibujar nada).
+2. `bmp_write` reserva el buffer de fila en la pila con el tamaño real y
+   valida el ancho (1..16384); fuera de rango devuelve -1 sin crear el archivo.
+3. `fb_map` usa `cmp rax, -4095 / jae` (comparación sin signo).
+
+Tests: 7 casos nuevos en `draw_bpp` (36 en total) y test unitario nuevo
+`fb_bmp` (11 casos). Los dos acaban en SIGSEGV contra el código anterior.
+`screenshot` entra en la suite (compilación y `-h`). Suite total: 84 tests.
+El caso de `fb_map` solo llega a `mmap` donde `/dev/fb0` es accesible:
+verificado en el Tecra (el `fb_map` anterior devolvía éxito con `size_mem=0`;
+el corregido devuelve -1).
+
+**Ubicación:**
+- `lib/graph/draw/rect/lib_draw_rectcval.asm`, `lib_draw_rectfast.asm`
+- `lib/graph/bmp/lib_bmp_write.asm`
+- `lib/graph/core/lib_fb_core.asm`
+- `comandos/tests/draw_bpp/draw_bpp.asm`, `comandos/tests/fb_bmp/fb_bmp.asm`
+- `tests/run_tests.sh`

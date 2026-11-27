@@ -176,6 +176,10 @@ fb_core: RDI=puntero a ScreenInfo → rellena la estructura. RAX<0 si error.
 fb_map:  RDI=ScreenInfo (ya rellena) → mapea /dev/fb0 en memoria. RAX<0 si error.
 ```
 
+`fb_map` devuelve `RAX=-1` tanto si falla el `open` como si falla el `mmap`
+(cualquier `-errno` de la syscall, no solo `-1`); en ese caso `ptr_mem` no se
+modifica.
+
 La estructura `ScreenInfo` y su tamaño están en `lib/graph/core/lib_fb_core.inc`.
 
 ### lib_color_pack — RGB → formato nativo
@@ -205,6 +209,10 @@ Los `cval` hacen clipping. CF=1 si la figura queda totalmente fuera (el llamante
 puede ignorarlo — los comandos de usuario lo tratan como exit 0, no como error).
 Los `fast` asumen coordenadas válidas.
 
+`lib_draw_rectcval` devuelve también CF=1, sin dibujar nada, si `W <= 0` o
+`H <= 0`. Acepta cualquier valor int32 en X, Y, W y H: el recorte no calcula
+`X + W`, así que no desborda con valores extremos.
+
 **Profundidad de color (bpp):** las primitivas leen `ScreenInfo.bpp` y soportan
 16, 24 y 32 bpp. El color que reciben es el **patrón de bits nativo del
 framebuffer**, no un RGB abstracto:
@@ -224,7 +232,12 @@ hardware real a 16/24 bpp (ver TODO.md).
 
 ```
 RDI=ScreenInfo (mapeada), RSI=puntero a ruta de archivo → escribe BMP 24bpp.
+RAX=0 si éxito, RAX=-1 si error de archivo o ancho no admitido.
 ```
+
+El buffer de fila se reserva en la pila con el tamaño real de la fila BMP, así
+que no hay un límite fijo de 1920 px. El ancho admitido es de 1 a 16384 px
+(`BMP_ANCHO_MAX`); fuera de ese rango devuelve -1 sin crear el archivo.
 
 Soporta framebuffers de 16, 24 y 32 bpp: recorre cada fila desde
 `ptr_mem + fila*pitch` (respeta el padding de fila) y lee 2/3/4 bytes por
