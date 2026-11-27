@@ -6,8 +6,9 @@
 ;              RGB565 a 16 bpp), y del contrato CF de los cuatro cval
 ;              gráficos tras la migración a opción B. Incluye los tamaños
 ;              no válidos de lib_draw_rectcval (W/H negativos o cero, y
-;              valores que desbordarían X+W en int32) y el recorte de
-;              lib_draw_linecval con coordenadas enormes.
+;              valores que desbordarían X+W en int32), el recorte de
+;              lib_draw_linecval con coordenadas enormes y el límite de radio
+;              de lib_draw_circlecval.
 ;              Usa un framebuffer FALSO en memoria (8x4, pitch con padding),
 ;              relleno con sentinela 0xA5, y verifica byte a byte qué se
 ;              escribió y qué quedó intacto. No requiere framebuffer ni sudo.
@@ -51,6 +52,7 @@ section .data
     msg_sep_cval db "--- draw cval (contrato CF, opcion B) ---", 10, 0
     msg_sep_rect db "--- rectcval (tamanos no validos y extremos) ---", 10, 0
     msg_sep_line db "--- linecval (coordenadas enormes) ---", 10, 0
+    msg_sep_circ db "--- circlecval (limite de radio) ---", 10, 0
 
     ; Patrones esperados en memoria (little-endian, byte a byte)
     patron_rect32 db 0x44, 0x33, 0x22, 0x11, 0x44, 0x33, 0x22, 0x11
@@ -107,6 +109,10 @@ section .data
     t_l3 db 'linecval horizontal INT32_MIN..INT32_MAX: fila 1 completa', 0
     t_l4 db 'linecval lejana que no toca la pantalla: CF=1, nada escrito', 0
 
+    ; --- Descripciones: circlecval y el límite de radio ---
+    t_k1 db 'circlecval radio 2000000000: CF=1, nada escrito', 0
+    t_k2 db 'circlecval radio maximo+1: CF=1, nada escrito', 0
+    t_k3 db 'circlecval radio maximo (2^20): CF=0, arco en la columna 4', 0
 
 section .bss
     fallos resd 1
@@ -725,6 +731,62 @@ _start:
     call lib_draw_linecval
     call .rechazado_e_intacto
     mov rdi, t_l4
+    call .imprimir
+
+    ; =========================================================================
+    ; CIRCLECVAL — límite de radio (2^20)
+    ; Antes de la corrección k1 tardaba minutos: el motor recorre ~0,7*R pasos.
+    ; =========================================================================
+    mov rdi, msg_sep_circ
+    call print_string
+
+    ; k1: radio de 2.000 millones con el centro en pantalla → CF=1
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, 4
+    mov edx, 2
+    mov ecx, 2000000000
+    mov r8d, 0x11223344
+    call lib_draw_circlecval
+    call .rechazado_e_intacto
+    mov rdi, t_k1
+    call .imprimir
+
+    ; k2: un píxel por encima del máximo → CF=1
+    lea rdi, [sinfo]
+    mov esi, 4
+    mov edx, 2
+    mov ecx, 0x100001
+    mov r8d, 0x11223344
+    call lib_draw_circlecval
+    call .rechazado_e_intacto
+    mov rdi, t_k2
+    call .imprimir
+
+    ; k3: radio máximo con el centro en (4 + 2^20, 2). El extremo izquierdo
+    ; del círculo cae en X=4 y, con ese radio, el arco es vertical dentro de
+    ; la pantalla: se dibujan (4,0),(4,1),(4,2),(4,3) = 16 bytes.
+    lea rdi, [sinfo]
+    mov esi, 4 + 0x100000
+    mov edx, 2
+    mov ecx, 0x100000
+    mov r8d, 0x11223344
+    call lib_draw_circlecval
+    setc r14b
+    call .contar_sucios
+    xor eax, 16
+    movzx edx, r14b
+    or eax, edx
+    mov edx, dword [fbuf + 16]                 ; (4,0)
+    xor edx, 0x11223344
+    or eax, edx
+    mov edx, dword [fbuf + 3*PITCH32 + 16]     ; (4,3)
+    xor edx, 0x11223344
+    or eax, edx
+    call .registrar
+    mov rdi, t_k3
     call .imprimir
 
     ; =========================================================================

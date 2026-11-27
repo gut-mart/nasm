@@ -7,19 +7,33 @@
 ;   Entrada: RDI = Puntero a ScreenInfo
 ;            ESI = CX (centro X)
 ;            EDX = CY (centro Y)
-;            ECX = Radio (debe ser >= 0)
+;            ECX = Radio (1 .. CIRCLE_RADIO_MAX)
 ;            R8D = Color
 ;   Salida:  CF = 0 si se dibujó algo (círculo total o parcialmente visible).
-;            CF = 1 si el círculo está completamente fuera de pantalla.
+;            CF = 1 si no se dibujó nada: círculo completamente fuera de
+;                   pantalla, o radio no válido (<= 0 o > CIRCLE_RADIO_MAX).
 ; CLIPPING:
 ;   Comprueba la caja delimitadora [CX-R, CX+R] x [CY-R, CY+R] contra los
 ;   límites de la pantalla. Si la caja entera está fuera → CF=1.
 ;   El clipping píxel a píxel lo hace lib_draw_pixelcval dentro del motor.
+;
+; LÍMITE DE RADIO:
+;   El motor recorre un octante: ~0,7 * R pasos con 8 píxeles cada uno, sea
+;   visible el círculo o no. Sin tope, un radio de 2.000 millones tardaba
+;   minutos (el comando parecía colgado) y desbordaba el parámetro de decisión
+;   de 32 bits. CIRCLE_RADIO_MAX = 2^20 queda muy por encima de la diagonal de
+;   cualquier pantalla, se dibuja en milisegundos y mantiene toda la
+;   aritmética del motor dentro de int32.
+;   Con el radio acotado, un desbordamiento de CX±R o CY±R solo puede darse
+;   con el centro a menos de 2^20 del límite de int32, es decir, con el
+;   círculo fuera de pantalla: el valor envuelto cae en la rama de rechazo.
 ; ==============================================================================
 
 %include "lib/graph/core/lib_fb_core.inc"
 
 default rel
+
+%define CIRCLE_RADIO_MAX 0x100000       ; 2^20 = 1.048.576 píxeles
 
 extern lib_draw_circlefast
 
@@ -44,6 +58,10 @@ lib_draw_circlecval:
     ; --- Radio negativo o cero: no dibujar ---
     test r14d, r14d
     jle .rechazar
+
+    ; --- Radio por encima del máximo: no dibujar (ver LÍMITE DE RADIO) ---
+    cmp r14d, CIRCLE_RADIO_MAX
+    jg .rechazar
 
     ; --- Caja delimitadora ---
     ; x_min = CX - R,  x_max = CX + R
