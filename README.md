@@ -103,6 +103,64 @@ make deploy-stop        # solo para cancelar una sesión que no llegaste a usar
 
 `config.local.mk` está en `.gitignore`, no se sube al repositorio.
 
+#### Ejemplo: ciclo de trabajo con dos equipos
+
+El equipo de desarrollo edita, compila, pasa los tests y guarda en git; el
+equipo remoto solo hace de pantalla real. Conviene tener dos terminales
+abiertos: uno en la carpeta del proyecto (**A**) y otro con una sesión SSH al
+equipo remoto (**B**). El ejemplo usa `draw_rect` y supone `config.local.mk`
+ya relleno.
+
+1. **Editar** el fuente en el equipo de desarrollo.
+2. **Pasar los tests** (terminal A). Si algo falla, se arregla antes de seguir:
+
+   ```bash
+   make test
+   ```
+
+3. **Instalar el comando en el remoto** (terminal A). Compila aquí y copia el
+   binario a `INSTALL_DIR`:
+
+   ```bash
+   make install SRC=comandos/monitor/draw_rect/draw_rect.asm
+   ```
+
+4. **Ejecutarlo en el remoto** (terminal B) y mirar pantalla y código de salida:
+
+   ```bash
+   draw_rect 100 100 300 200 0x00FF00; echo "salida: $?"   # dibuja → salida 0
+   draw_rect 5000 5000 10 10 0xFF0000; echo "salida: $?"   # fuera  → salida 2
+   ```
+
+   Sin abrir sesión, desde el terminal A, hay que dar la ruta porque
+   `INSTALL_DIR` solo está en el PATH de las sesiones interactivas:
+   `ssh mi_equipo_remoto 'bin/draw_rect 100 100 300 200 0x00FF00'`.
+
+5. **Si no se ve la pantalla del remoto**, leer el píxel del framebuffer
+   (terminal B). El desplazamiento es `Y*pitch + X*bytes_por_píxel`; `fb_core`
+   muestra ambos valores. Para el píxel (150,150) a 1280x800 y 32 bpp:
+
+   ```bash
+   dd if=/dev/fb0 bs=1 skip=$((150*5120 + 150*4)) count=4 2>/dev/null | xxd -p
+   # → 00ff0000  (orden azul, verde, rojo)
+   ```
+
+6. **Si el resultado no es el esperado y no se entiende por qué**, depurar en
+   el remoto (ver [Depuración](#depuración)). Cada `make deploy` sirve para una
+   sola sesión; hay que repetirlo antes de cada F5:
+
+   ```bash
+   make deploy SRC=comandos/monitor/draw_rect/draw_rect.asm ARGS="100 100 300 200 0x00FF00"
+   ```
+
+7. **Commit** cuando esté bien. Antes de dar un cambio por terminado, subirlo,
+   hacer `git pull` en el remoto y pasar allí `make test`: es donde corren los
+   casos que necesitan `/dev/fb0` y que en el equipo de desarrollo salen como
+   `SKIP`.
+
+El depurador sirve para investigar un fallo concreto, no para probar: lo que
+deba comprobarse más de una vez va como caso en `tests/run_tests.sh`.
+
 ## Comandos disponibles
 
 ### Framebuffer (`comandos/monitor/`)
@@ -160,6 +218,8 @@ make clean               # Limpia el binario y objeto del comando actual
 make clean-all           # Limpia todo (incluida libcore.a)
 make test                # Ejecuta la suite de tests
 make run                 # Ejecuta el binario compilado localmente
+make install SRC=<...>   # Compila e instala el comando en el equipo remoto
+make install-all         # Instala todos los comandos en el equipo remoto
 make deploy SRC=<...>    # Compila y despliega en equipo remoto (modo SSH)
 make deploy-stop         # Cancela una sesión de depuración sin usar
 make info                # Muestra la configuración actual
