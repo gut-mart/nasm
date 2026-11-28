@@ -138,6 +138,11 @@ deploy: $(EXEC)
 		echo "   Copia config.example.mk a config.local.mk y rellena tus datos."; \
 		exit 1; \
 	fi
+	@if [ -z "$(REMOTE_DIR)" ] || [ -z "$(GDBSERVER_PORT)" ]; then \
+		echo "❌ Error: faltan REMOTE_DIR o GDBSERVER_PORT."; \
+		echo "   Defínelos en config.local.mk o en la misma línea de make."; \
+		exit 1; \
+	fi
 	@echo "--- 🚀 DESPLEGANDO EN $(PC_DESTINO) ---"
 	@scp $(EXEC) $(PC_DESTINO):$(REMOTE_DIR)/$(BASENAME)
 	@echo "✅ Binario [$(BASENAME)] enviado correctamente."
