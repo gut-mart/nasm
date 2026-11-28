@@ -558,10 +558,43 @@ que requieren `/dev/fb0` (`SKIP` sin framebuffer). Suite: 86 tests en la
 máquina de desarrollo, 92 en el Tecra M10 (verificado el 2026-11-28).
 
 **Limitación conocida:** una señal externa (`kill`) sigue dejando el terminal
-sin restaurar; haría falta un manejador de señales. Los mensajes de error de
-los comandos siguen saliendo por stdout (solo el aviso nuevo va por stderr).
+sin restaurar; haría falta un manejador de señales.
 
 **Ubicación:**
 - `lib/io/lib_console.asm`, `lib/constants.inc`
 - `comandos/monitor/draw_*/`, `comandos/monitor/test_console/`
 - `tests/run_tests.sh`, `tests/test_ctrl_c.py`
+
+### Errores por stderr y rechazo de profundidades de color no soportadas
+
+**Resuelto:** 2026-11-28
+
+**Descripción:**
+1. Todos los comandos imprimían sus mensajes de error con `print_string`, es
+   decir, por stdout: `x=$(div 5 0)` capturaba el texto del error como si
+   fuera el resultado, y `comando 2>/dev/null` no lo silenciaba.
+2. `fb_core` aceptaba cualquier profundidad. Las librerías de dibujo solo
+   saben 16, 24 y 32 bpp; en un framebuffer de 8 bpp (paleta) o 15 bpp
+   habrían escrito colores sin sentido sin avisar.
+
+**Solución aplicada:**
+1. Los 36 mensajes de error de los 14 comandos usan `print_error`. El comando
+   `fb_core` añadía además un salto de línea por stdout; ahora va en el mensaje.
+2. Nueva `fb_check_bpp` en `lib_fb_core`, que `fb_core` aplica al final:
+   devuelve `FB_ERR_BPP` (-2) con la `ScreenInfo` rellenada. Los comandos de
+   dibujo, `screenshot` y `bench_rect` salen con un mensaje propio y exit 1;
+   el comando informativo `fb_core` muestra los datos igualmente y avisa por
+   stderr. La ayuda (`-h`) sigue mostrando la resolución.
+
+Tests: 17 casos `test_error_to_stderr` en la suite y 8 casos de
+`fb_check_bpp` en `fb_bmp` (19 en total). Suite: 103 tests en la máquina de
+desarrollo, 109 en el Tecra M10.
+
+**Sin verificar en hardware:** no hay ningún equipo con framebuffer de 8 o
+15 bpp, así que el camino `FB_ERR_BPP` de los comandos solo está probado a
+través de `fb_check_bpp` con una `ScreenInfo` falsa.
+
+**Ubicación:**
+- `lib/graph/core/lib_fb_core.asm`, `lib/graph/core/lib_fb_core.inc`
+- `comandos/` (todos los comandos)
+- `comandos/tests/fb_bmp/fb_bmp.asm`, `tests/run_tests.sh`

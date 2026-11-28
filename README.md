@@ -174,7 +174,10 @@ make help                # Muestra esta ayuda
 
 La suite de tests (`make test`) no requiere framebuffer ni sudo. Compila todos
 los comandos, verifica que responden a `-h` y rechazan argumentos inválidos, y
-ejecuta los tests unitarios de las librerías.
+ejecuta los tests unitarios de las librerías. También comprueba que los errores
+salen por stderr, que Ctrl-C restaura el terminal (necesita `python3`) y, donde
+hay `/dev/fb0`, el código de salida 2 de los comandos de dibujo (en el resto de
+máquinas esos casos aparecen como `SKIP`).
 
 ```bash
 make test              # Suite completa
@@ -185,7 +188,8 @@ make test              # Suite completa
                        # tamaños no válidos de rectcval, coordenadas enormes
                        # en linecval y límite de radio de circlecval
 ./bin/fb_bmp           # Solo tests de lib_bmp_write (fila de 4000 px) y del
-                       # control de errores de fb_map (11 casos)
+                       # control de errores de fb_map y de las
+                       # profundidades soportadas (19 casos)
 ```
 
 ### Verificación en hardware real

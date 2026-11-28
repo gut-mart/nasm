@@ -146,6 +146,7 @@ La suite (`tests/run_tests.sh`) comprueba:
 - Respuesta a `-h` con exit 0 y salida no vacía.
 - Rechazo de argumentos inválidos con exit ≠ 0.
 - Ejecución de tests unitarios de librerías (exit code del binario).
+- Mensajes de error por stderr y stdout vacío (`test_error_to_stderr`).
 - Restauración del terminal tras Ctrl-C (`tests/test_ctrl_c.py`, en un
   pseudoterminal; se omite si no hay `python3`).
 - Código de salida 2 de los comandos de dibujo cuando no se dibuja nada. Estos

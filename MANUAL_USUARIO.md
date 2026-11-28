@@ -87,10 +87,11 @@ sudo ./bin/fb_core          # diagnóstico completo
 | Código | Significado |
 |---|---|
 | 0 | Se ha dibujado la figura (entera o recortada). |
-| 1 | Error: argumentos incorrectos o no se pudo abrir `/dev/fb0`. |
+| 1 | Error: argumentos incorrectos, no se pudo abrir `/dev/fb0` o su profundidad de color no es 16, 24 ni 32 bpp. |
 | 2 | Argumentos válidos, pero no se ha dibujado nada: la figura queda totalmente fuera de pantalla o sus dimensiones no son válidas. Se avisa por la salida de errores. |
 
-El código 2 permite a un script distinguir «dibujado» de «no se ve nada»:
+Los mensajes de error y los avisos salen siempre por la salida de errores
+(stderr); la salida estándar queda solo para el resultado. El código 2 permite a un script distinguir «dibujado» de «no se ve nada»:
 
 ```bash
 draw_rect "$X" "$Y" 100 100 0xFF0000 || echo "no se ha pintado (codigo $?)"
@@ -275,7 +276,11 @@ Todos los comandos siguen la misma convención:
 | Exit code | Significado |
 |---|---|
 | 0 | Éxito. El resultado se imprimió correctamente. |
-| 1 | Error: argumentos inválidos, número mal formado, o resultado no representable. |
+| 1 | Error: argumentos inválidos, número mal formado, resultado no representable o fallo de `/dev/fb0`. |
+| 2 | Solo comandos de dibujo: argumentos válidos, pero no se ha dibujado nada. |
+
+El resultado sale por la salida estándar; los mensajes de error y los avisos,
+por la salida de errores. Así `x=$(div 7 2)` nunca captura un mensaje de error.
 
 Esto permite encadenar comandos en scripts de bash y comprobar `$?` para
 detectar fallos.

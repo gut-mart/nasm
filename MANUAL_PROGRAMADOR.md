@@ -174,7 +174,17 @@ RDI=buffer destino, ESI=número uint32, EDX=base (2-36) → escribe cadena, RAX=
 ```
 fb_core: RDI=puntero a ScreenInfo → rellena la estructura. RAX<0 si error.
 fb_map:  RDI=ScreenInfo (ya rellena) → mapea /dev/fb0 en memoria. RAX<0 si error.
+fb_check_bpp: RDI=ScreenInfo (ya rellena) → RAX=FB_OK o FB_ERR_BPP. Sin syscalls.
 ```
+
+`fb_core` devuelve `FB_OK` (0), `FB_ERR` (-1) si no puede abrir o consultar
+`/dev/fb0`, o `FB_ERR_BPP` (-2) si la profundidad no es 16, 24 ni 32 bpp. En
+este último caso la `ScreenInfo` queda rellenada (sirve para informar), pero
+**no se debe dibujar**: los motores calculan los bytes por píxel con `bpp/8` y
+en un modo de 8 o 15 bpp escribirían basura. Los dos errores son negativos, así
+que el habitual `test rax, rax / js .error_fb` los cubre; para dar un mensaje
+propio, comparar antes con `FB_ERR_BPP`. Las constantes están en
+`lib_fb_core.inc`.
 
 `fb_map` devuelve `RAX=-1` tanto si falla el `open` como si falla el `mmap`
 (cualquier `-errno` de la syscall, no solo `-1`); en ese caso `ptr_mem` no se
@@ -277,7 +287,8 @@ lib_rdtsc_method: RAX = puntero a cadena "RDTSCP" o "RDTSC".
 
 ```
 print_string: RDI=cadena NUL → imprime en STDOUT.
-print_error:  RDI=cadena NUL → imprime en STDERR.
+print_error:  RDI=cadena NUL → imprime en STDERR. Úsese para TODO mensaje de
+              error o aviso: stdout queda solo para el resultado del comando.
 print_int:    RDI=entero con signo de 64 bits → imprime en decimal.
 print_nl:     imprime un salto de línea.
 print_hex:    RDI=valor 64 bits → imprime en hexadecimal con prefijo 0x.
