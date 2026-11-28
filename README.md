@@ -128,7 +128,7 @@ numéricos en decimal, hexadecimal (`0x...`), binario (`0b...`) y octal (`0o...`
 
 | Comando | Descripción |
 |---|---|
-| `bench_rect` | Mide en ticks de CPU el coste de pintar un rectángulo de pantalla completa. |
+| `bench_rect` | Mide en ticks de CPU el coste de pintar un rectángulo de pantalla completa (mínimo y media de 16 pasadas). |
 
 ### Herramientas matemáticas (`comandos/tools/math/`)
 

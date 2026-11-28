@@ -8,23 +8,48 @@ falta, por qué se aplazó y qué haría falta para abordarla.
 
 ## Pendientes técnicos
 
-(No hay pendientes técnicos abiertos.)
+- **Señales externas en `lib_wait_key`.** Ctrl-C ya se trata como tecla, pero
+  un `kill` (SIGTERM) mientras se espera sigue matando el proceso con el
+  terminal en modo raw y el cursor oculto. Haría falta instalar manejadores
+  con `rt_sigaction` (y su `sa_restorer`) que restauren el terminal. Se
+  pospone porque solo `test_console` usa hoy `lib_wait_key`.
+- **Desviación de 1–2 px en líneas recortadas.** `lib_draw_linecval` trunca a
+  píxeles enteros el punto de recorte y arranca Bresenham desde ahí, así que
+  una línea que viene de muy lejos puede separarse 1 o 2 píxeles de la recta
+  ideal. Corregirlo exige arrancar Bresenham con el error acumulado en el
+  punto de recorte. No afecta a líneas con los extremos cerca de la pantalla.
+- **`FB_ERR_BPP` sin verificar en hardware.** El rechazo de profundidades
+  distintas de 16/24/32 bpp solo está probado con una `ScreenInfo` falsa; no
+  hay ningún equipo con framebuffer de 8 o 15 bpp. Verificar cuando lo haya.
+- **`make deploy` expone `gdbserver` a toda la red.** Escucha en `0.0.0.0`
+  sin autenticación; en una red que no sea de confianza cualquiera puede
+  conectarse y controlar el proceso. Habría que limitarlo a la interfaz
+  necesaria o usar un túnel SSH.
 
 ---
 
 ## Funcionalidad futura
 
 - `draw_text` — requiere librería de fuentes bitmap, más trabajo que el resto.
-- `lib/math/int32` — ampliar con potencia entera (`pow`) y otras operaciones
-  siguiendo el patrón fast+cval cuando haya un caso de uso concreto.
 - `lib/math/int64` o `lib/math/uint32` — cuando se necesiten coordenadas
   grandes, contadores de ticks de 64 bits, o operaciones de máscara sin signo.
 - `lib/chrono` — ampliar con más benchmarks: `bench_pixel`, `bench_line`,
   `bench_circle`. Permitirá comparar el coste relativo de cada primitiva.
+  Deben seguir el esquema de `bench_rect`: calentamiento, varias pasadas y
+  mínimo + media.
 - Operaciones de color: brillo, fade, mezcla — primer usuario real de
   `lib_math_clamp_int32fast` para limitar canales RGB a [0, 255].
-- `run_tests.sh` — añadir compilación y `-h` de los comandos `tools/math`
-  (abs, min, max, clamp, div, mod) cuando la suite de tests se amplíe.
+
+**Nota (2026-11-28):** en `~/bin` del Tecra M10 hay binarios fechados el
+2026-07-05 de `draw_text`, `bench_pixel`, `bench_line`, `bench_circle`,
+`blend`, `bright` y `fade`, pero sus fuentes no están en este repositorio ni
+en el remoto. Los tres primeros puntos de arriba hay que rehacerlos desde
+cero; esos binarios sirven solo como referencia de comportamiento y no deben
+borrarse.
+
+Ya completados y retirados de esta lista (ver «Resuelto»): la potencia entera
+`pow` de `lib/math/int32` y la inclusión de los comandos `tools/math` en
+`run_tests.sh`.
 
 ---
 
@@ -598,3 +623,40 @@ través de `fb_check_bpp` con una `ScreenInfo` falsa.
 - `lib/graph/core/lib_fb_core.asm`, `lib/graph/core/lib_fb_core.inc`
 - `comandos/` (todos los comandos)
 - `comandos/tests/fb_bmp/fb_bmp.asm`, `tests/run_tests.sh`
+
+### `bench_rect` medía una sola pasada en frío
+
+**Resuelto:** 2026-11-28
+
+**Descripción:**
+`bench_rect` cronometraba una única pasada de `lib_draw_rectfast` justo
+después del `mmap`. Esa cifra incluía los fallos de página del primer acceso
+a la memoria recién mapeada y cualquier interrupción que cayera dentro:
+variaba mucho entre ejecuciones y sobrestimaba el coste.
+
+**Solución aplicada:**
+Una pasada de calentamiento que no se mide y 16 pasadas medidas. Se informa
+el mínimo (`Ticks`, el dato fiable: las interferencias solo suman) y la media.
+
+Medición en el Tecra M10 (1280×800, 32 bpp), tres ejecuciones seguidas:
+
+| | Ejecución 1 | Ejecución 2 | Ejecución 3 |
+|---|---|---|---|
+| Antes (una pasada en frío) | 4.025.780 | 3.571.310 | 3.597.880 |
+| Ahora, `Ticks` (mínimo) | 2.400.720 | 2.401.860 | 2.402.030 |
+| Ahora, `Media` | 2.458.822 | 2.450.481 | 2.453.513 |
+
+La dispersión entre ejecuciones baja de un 13 % a menos de un 0,1 %. La cifra
+de 3.494.920 ticks anotada el 2026-05-24 era, por tanto, una medida en frío.
+
+Sin test automático nuevo: el comando pinta la pantalla entera, así que la
+suite solo comprueba su compilación y `-h`.
+
+En la misma revisión se puso al día la documentación desfasada: el README de
+`lib/graph/draw/rect` (delegación `call` + `clc` + `ret`, soporte de
+16/24/32 bpp) y las secciones «Pendientes técnicos» y «Funcionalidad futura»
+de este archivo.
+
+**Ubicación:**
+- `comandos/chrono/bench_rect/bench_rect.asm`
+- `lib/graph/draw/rect/README.MD`

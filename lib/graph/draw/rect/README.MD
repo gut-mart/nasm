@@ -13,12 +13,13 @@ Fiel a la **Arquitectura de Dos Capas** del framework, la funcionalidad está di
      * Si `X + W` o `Y + H` exceden la resolución, recorta `W` y `H` por la derecha/abajo.
      * Si `W <= 0` o `H <= 0`, no dibuja nada y devuelve `CF=1`.
      * Si la figura queda totalmente fuera, no dibuja nada y devuelve `CF=1`.
-     * Si es válida o se ha recortado con éxito, realiza un *Tail Call* (`jmp`) a la Capa 2.
+     * Si es válida o se ha recortado con éxito, delega en la Capa 2 con `call` + `clc` + `ret` y devuelve `CF=0`. No se usa *tail call* (`jmp`): el motor altera el Carry Flag y el `clc` previo se perdería (NORMAS, sección 7).
+     * El recorte nunca calcula `X + W` ni `Y + H`, así que no desborda con valores cercanos al límite de 32 bits.
 
 2. **Capa 2: El Motor Lineal Rápido (`lib_draw_rectfast.asm`)**
    * **Propósito:** Rendimiento extremo de llenado de memoria (Fill Rate).
-   * **Comportamiento:** Asume coordenadas y dimensiones perfectas (32-bit BPP). 
-   * **Optimización Extrema:** NO invoca a `lib_draw_pixelfast` píxel por píxel. Calcula la dirección de memoria absoluta del píxel superior izquierdo una sola vez. Luego, usa un doble bucle aritmético que inyecta los `dword` de color secuencialmente y aplica un "salto de fila" (`Pitch - (W*4)`) al final de cada línea para alinear la siguiente.
+   * **Comportamiento:** Asume coordenadas y dimensiones perfectas. Lee `ScreenInfo.bpp` y elige, una sola vez y fuera de los bucles, la escritura de 4, 3 o 2 bytes por píxel (32, 24 o 16 bpp).
+   * **Optimización Extrema:** NO invoca a `lib_draw_pixelfast` píxel por píxel. Calcula la dirección de memoria absoluta del píxel superior izquierdo una sola vez. Luego, usa un doble bucle aritmético que escribe el color secuencialmente y aplica un "salto de fila" (`Pitch - W × bytes por píxel`) al final de cada línea para alinear la siguiente.
 
 ---
 
@@ -31,8 +32,8 @@ Ambas librerías comparten la misma Interfaz Binaria de Aplicación y requieren 
 | **RDI** | Puntero a estructura `ScreenInfo` | Memoria (Mapeada por `fb_core`/`fb_map`) |
 | **ESI** | Coordenada X (Origen Top-Left) | Entero 32-bits (Con signo en Capa 1) |
 | **EDX** | Coordenada Y (Origen Top-Left) | Entero 32-bits (Con signo en Capa 1) |
-| **ECX** | Ancho (`Width`) | Entero 32-bits (Positivo) |
-| **R8D** | Alto (`Height`) | Entero 32-bits (Positivo) |
+| **ECX** | Ancho (`Width`) | Entero 32-bits (Capa 1: `<= 0` → `CF=1`; Capa 2: positivo) |
+| **R8D** | Alto (`Height`) | Entero 32-bits (Capa 1: `<= 0` → `CF=1`; Capa 2: positivo) |
 | **R9D** | Color Empaquetado | 32-bits (**Obligatorio:** Previamente procesado por `lib_color_pack`) |
 
 **Dependencias:**

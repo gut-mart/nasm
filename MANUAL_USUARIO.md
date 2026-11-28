@@ -156,14 +156,21 @@ sudo ./bin/screenshot captura /home/isidro     # genera /home/isidro/captura.bmp
 ### bench_rect
 
 Mide cuántos ciclos de CPU tarda en pintarse un rectángulo de pantalla completa.
-Útil para evaluar el rendimiento del hardware.
+Útil para evaluar el rendimiento del hardware. Deja la pantalla en negro.
+
+Hace una pasada de calentamiento que no se mide y después 16 pasadas medidas.
+`Ticks` es la pasada más rápida, que es el dato fiable y repetible; `Media` es
+el promedio. Si la media se aleja mucho del mínimo, el sistema interrumpió la
+medición (otros procesos, interrupciones) y conviene repetirla.
 
 ```bash
 sudo ./bin/bench_rect
 # Salida:
 #   Metodo:     RDTSC
 #   Resolucion: 1280x800
-#   Ticks:      3494920
+#   Pasadas:    16 (mas 1 de calentamiento, no medida)
+#   Ticks:      2400720
+#   Media:      2458822
 ```
 
 ---
