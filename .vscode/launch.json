@@ -39,7 +39,7 @@
             "externalConsole": false,
             "miDebuggerPath": "/usr/bin/gdb",
             "MIMode": "gdb",
-            "miDebuggerServerAddress": "${env:NASM_REMOTE_HOST}:1234",
+            "miDebuggerServerAddress": "localhost:1234",
             "setupCommands": [
                 {
                     "description": "Habilitar impresión bonita para gdb",

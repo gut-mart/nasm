@@ -21,10 +21,6 @@ falta, por qué se aplazó y qué haría falta para abordarla.
 - **`FB_ERR_BPP` sin verificar en hardware.** El rechazo de profundidades
   distintas de 16/24/32 bpp solo está probado con una `ScreenInfo` falsa; no
   hay ningún equipo con framebuffer de 8 o 15 bpp. Verificar cuando lo haya.
-- **`make deploy` expone `gdbserver` a toda la red.** Escucha en `0.0.0.0`
-  sin autenticación; en una red que no sea de confianza cualquiera puede
-  conectarse y controlar el proceso. Habría que limitarlo a la interfaz
-  necesaria o usar un túnel SSH.
 
 ---
 
@@ -660,3 +656,39 @@ de este archivo.
 **Ubicación:**
 - `comandos/chrono/bench_rect/bench_rect.asm`
 - `lib/graph/draw/rect/README.MD`
+
+### `make deploy` exponía `gdbserver` a toda la red
+
+**Resuelto:** 2026-11-28
+
+**Descripción:**
+`make deploy` arrancaba `gdbserver 0.0.0.0:1234` en el equipo remoto.
+`gdbserver` no tiene autenticación: cualquier equipo de la red podía
+conectarse y controlar el proceso depurado (leer y escribir su memoria,
+ejecutar código con los permisos del usuario remoto).
+
+**Solución aplicada:**
+Ya no se abre ningún puerto en el equipo remoto. `gdbserver` se ejecuta en
+modo `stdio` (`gdbserver - programa`) dentro de la conexión SSH, y
+`scripts/gdb_tunel/gdb_tunel.py` ofrece esa sesión en `127.0.0.1:1234` de la
+máquina de desarrollo. `.vscode/launch.json` apunta a `localhost` y ya no se
+usa `NASM_REMOTE_HOST`. Nuevo `make deploy-stop` para cancelar una sesión sin
+usar. `make deploy` necesita ahora `python3` en la máquina de desarrollo.
+
+**Intento descartado:** `gdbserver 127.0.0.1:1234` más un túnel `ssh -L`. No
+sirve: `gdbserver` (GDB 18.1) ignora la dirección indicada y escucha en
+`0.0.0.0` igualmente; se vio con `ss -ltn` en el Tecra.
+
+Verificado contra el Tecra M10: durante la sesión no hay ningún puerto a la
+escucha en el Tecra, `gdb` conecta por `localhost:1234`, para en `_start` y
+ejecuta el programa hasta el final; el puente termina solo. Tests:
+`tests/test_gdb_tunel.py` (puente con `cat`, sin red) y comprobación estática
+de que el Makefile no arranca `gdbserver` con un puerto TCP.
+
+**Sin verificar:** la configuración «Depurar Remoto» de VS Code (F5); solo se
+ha probado con `gdb` en línea de comandos, que usa la misma conexión.
+
+**Ubicación:**
+- `Makefile`, `config.example.mk`, `.vscode/launch.json`
+- `scripts/gdb_tunel/gdb_tunel.py`
+- `tests/run_tests.sh`, `tests/test_gdb_tunel.py`

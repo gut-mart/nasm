@@ -67,7 +67,7 @@ TODOS_COMANDOS = \
 # Flags de NASM: -g (debug), -F dwarf (formato para GDB y VS Code)
 NASMFLAGS = -f elf64 -g -F dwarf
 
-.PHONY: all clean clean-all test help run deploy install install-all install-setup info
+.PHONY: all clean clean-all test help run deploy deploy-stop install install-all install-setup info
 
 all: $(EXEC)
 
@@ -116,8 +116,22 @@ run: $(EXEC)
 	@echo "Ejecutando $(EXEC)..."
 	@./$(EXEC)
 
-# Despliega el binario al equipo remoto y arranca gdbserver para depuración.
+# Archivos del puente local de depuración (uno por usuario y puerto).
+GDB_TUNEL_PID = /tmp/nasm_gdb_tunel_$(shell id -u)_$(GDBSERVER_PORT).pid
+GDB_TUNEL_LOG = /tmp/nasm_gdb_tunel_$(shell id -u)_$(GDBSERVER_PORT).log
+
+# Despliega el binario al equipo remoto y lo deja listo para depurar.
 # Requiere config.local.mk con PC_DESTINO, REMOTE_DIR y GDBSERVER_PORT definidos.
+#
+# SEGURIDAD: gdbserver no tiene autenticación; quien llegue a su puerto controla
+# el proceso depurado. Antes se arrancaba con `gdbserver 0.0.0.0:PUERTO`,
+# abierto a toda la red. Indicarle 127.0.0.1 no sirve: gdbserver ignora la
+# dirección y escucha en todas las interfaces. Por eso ya NO se abre ningún
+# puerto en el equipo remoto: gdbserver habla por su entrada/salida estándar
+# (`gdbserver -`) dentro de la conexión SSH, y scripts/gdb_tunel/gdb_tunel.py
+# ofrece esa sesión en localhost:GDBSERVER_PORT de ESTA máquina.
+# gdbserver arranca en el remoto cuando el depurador se conecta.
+# `make deploy-stop` cancela una sesión que no se llegó a usar.
 deploy: $(EXEC)
 	@if [ -z "$(PC_DESTINO)" ] || [ "$(PC_DESTINO)" = "mi_equipo_remoto" ]; then \
 		echo "❌ Error: PC_DESTINO no está configurado."; \
@@ -130,12 +144,28 @@ deploy: $(EXEC)
 	@scp scripts/fb_run/fb_run.sh $(PC_DESTINO):$(REMOTE_DIR)/fb_run.sh
 	@ssh $(PC_DESTINO) "chmod +x $(REMOTE_DIR)/fb_run.sh"
 	@echo "✅ Wrapper [fb_run.sh] enviado correctamente."
-	@echo "🧹 Limpiando sesiones de gdbserver previas..."
-	@ssh $(PC_DESTINO) "sudo killall -9 gdbserver 2>/dev/null || true"
-	@echo "🛰️  Iniciando gdbserver remoto en puerto $(GDBSERVER_PORT)..."
-	@ssh $(PC_DESTINO) "nohup gdbserver 0.0.0.0:$(GDBSERVER_PORT) $(REMOTE_DIR)/$(BASENAME) $(ARGS) > /dev/null 2>&1 &"
-	@echo "🎯 Equipo remoto en espera. Pulsa F5 en VS Code para comenzar."
+	@echo "🧹 Limpiando sesiones de depuración previas..."
+	@if [ -f $(GDB_TUNEL_PID) ]; then kill `cat $(GDB_TUNEL_PID)` 2>/dev/null || true; rm -f $(GDB_TUNEL_PID); fi
+	@ssh $(PC_DESTINO) "killall gdbserver 2>/dev/null || true"
+	@echo "🔒 Preparando sesión de depuración en localhost:$(GDBSERVER_PORT) (sin puertos abiertos en el remoto)..."
+	@python3 scripts/gdb_tunel/gdb_tunel.py --puerto $(GDBSERVER_PORT) \
+		--pidfile $(GDB_TUNEL_PID) --log $(GDB_TUNEL_LOG) -- \
+		ssh -T $(PC_DESTINO) gdbserver - $(REMOTE_DIR)/$(BASENAME) $(ARGS)
+	@echo "🎯 Listo. Pulsa F5 en VS Code para comenzar"
+	@echo "   (el depurador se conecta a localhost:$(GDBSERVER_PORT))."
+	@echo "   Salida del programa y de gdbserver: $(GDB_TUNEL_LOG)"
+	@echo "   Para cancelar sin depurar: make deploy-stop"
 	@echo "   Para ejecutar sin depurador: sudo $(REMOTE_DIR)/fb_run.sh $(REMOTE_DIR)/$(BASENAME)"
+
+# Cancela la sesión de depuración: cierra el puente local y detiene gdbserver.
+deploy-stop:
+	@if [ -z "$(PC_DESTINO)" ] || [ "$(PC_DESTINO)" = "mi_equipo_remoto" ]; then \
+		echo "❌ Error: PC_DESTINO no está configurado."; \
+		exit 1; \
+	fi
+	@if [ -f $(GDB_TUNEL_PID) ]; then kill `cat $(GDB_TUNEL_PID)` 2>/dev/null || true; rm -f $(GDB_TUNEL_PID); fi
+	@ssh $(PC_DESTINO) "killall gdbserver 2>/dev/null || true"
+	@echo "✅ Sesión de depuración cancelada en $(PC_DESTINO)."
 
 # Instala un comando concreto en ~/bin del equipo remoto.
 # Requiere config.local.mk con PC_DESTINO y REMOTE_DIR definidos.
@@ -233,6 +263,7 @@ help:
 	@echo "  make test                  Ejecuta la suite de tests"
 	@echo "  make run                   Ejecuta el binario compilado localmente"
 	@echo "  make deploy SRC=<...>      Compila y despliega en equipo remoto (*)"
+	@echo "  make deploy-stop           Cancela la sesión de depuración (*)"
 	@echo "  make install SRC=<...>     Instala un comando en ~/bin del Tecra (*)"
 	@echo "  make install-all           Instala todos los comandos en ~/bin (*)"
 	@echo "  make install-setup         Prepara ~/bin y PATH (solo primera vez) (*)"

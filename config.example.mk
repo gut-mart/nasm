@@ -33,5 +33,8 @@ REMOTE_DIR = /home/usuario_remoto
 INSTALL_DIR = /home/usuario_remoto/bin
 
 # --- Puerto de gdbserver para depuración remota ---
-# Cambia solo si el 1234 ya está ocupado en tu equipo remoto.
+# Es un puerto de ESTE equipo (localhost), no del remoto: `make deploy` no abre
+# ningún puerto en el equipo remoto, gdbserver viaja dentro de la conexión SSH.
+# Cambia solo si el 1234 ya está ocupado aquí, y entonces cámbialo también en
+# .vscode/launch.json. Requiere python3 en este equipo.
 GDBSERVER_PORT = 1234

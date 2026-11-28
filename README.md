@@ -94,16 +94,11 @@ cp config.example.mk config.local.mk
 nano config.local.mk
 ```
 
-Para depuración remota con VS Code, define la IP del equipo remoto:
-
-```bash
-export NASM_REMOTE_HOST=192.168.1.X
-```
-
 Uso diario:
 
 ```bash
 make deploy SRC=comandos/monitor/draw_pixel/draw_pixel.asm
+make deploy-stop        # solo para cancelar una sesión que no llegaste a usar
 ```
 
 `config.local.mk` está en `.gitignore`, no se sube al repositorio.
@@ -166,6 +161,7 @@ make clean-all           # Limpia todo (incluida libcore.a)
 make test                # Ejecuta la suite de tests
 make run                 # Ejecuta el binario compilado localmente
 make deploy SRC=<...>    # Compila y despliega en equipo remoto (modo SSH)
+make deploy-stop         # Cancela una sesión de depuración sin usar
 make info                # Muestra la configuración actual
 make help                # Muestra esta ayuda
 ```
@@ -207,8 +203,18 @@ estándar empaquetados en tiempo de ejecución por `lib_color_pack`:
 El proyecto compila siempre con símbolos DWARF (`-g -F dwarf` en NASM).
 
 - **Local:** `gdb ./bin/draw_pixel` o configuración "Depurar Local (GDB)" en VS Code.
-- **Remoto:** `make deploy` arranca `gdbserver` en el equipo remoto. Selecciona
-  "Depurar Remoto (SSH + gdbserver)" en VS Code y pulsa F5.
+- **Remoto:** `make deploy` copia el binario y deja una sesión preparada en
+  `localhost:1234` de tu equipo. Selecciona "Depurar Remoto (SSH + gdbserver)"
+  en VS Code y pulsa F5, o usa `gdb bin/<comando>` y `target remote
+  localhost:1234`. La sesión termina sola al cerrar el depurador; `make
+  deploy-stop` cancela una que no se llegó a usar.
+
+  `gdbserver` no tiene autenticación, así que no se abre ningún puerto en el
+  equipo remoto: se ejecuta como `gdbserver -` y habla por la propia conexión
+  SSH. `scripts/gdb_tunel/gdb_tunel.py` (necesita `python3`) la ofrece solo en
+  `127.0.0.1`. Lo que imprime el programa depurado queda en
+  `/tmp/nasm_gdb_tunel_<uid>_<puerto>.log`. Ya no hace falta la variable
+  `NASM_REMOTE_HOST`.
 
 ## Filosofía del proyecto
 

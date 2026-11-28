@@ -569,6 +569,28 @@ test_unit_binary "fb_bmp"
 # --- Sección 7: Targets del Makefile ---
 section "Targets del Makefile"
 
+# gdbserver no tiene autenticación e ignora la dirección de escucha: el
+# Makefile solo debe arrancarlo en modo stdio (`gdbserver -`), nunca con puerto.
+# (se ignoran las líneas de comentario, que explican el fallo antiguo)
+if grep -v '^#' "$PROJECT_ROOT/Makefile" | grep -q 'gdbserver - ' \
+   && ! grep -v '^#' "$PROJECT_ROOT/Makefile" | grep -Eq 'gdbserver +[^ -][^ ]*:'; then
+    assert_pass "make deploy: gdbserver sin puerto de red (modo stdio)"
+else
+    assert_fail "make deploy: gdbserver sin puerto de red (modo stdio)" \
+        "el Makefile arranca gdbserver escuchando en un puerto TCP"
+fi
+
+if command -v python3 > /dev/null 2>&1; then
+    if REASON="$(python3 "$SCRIPT_DIR/test_gdb_tunel.py" \
+                 "$PROJECT_ROOT/scripts/gdb_tunel/gdb_tunel.py" 2>&1)"; then
+        assert_pass "gdb_tunel: puente de depuración solo en 127.0.0.1"
+    else
+        assert_fail "gdb_tunel: puente de depuración solo en 127.0.0.1" "$REASON"
+    fi
+else
+    assert_skip "gdb_tunel: puente de depuración solo en 127.0.0.1" "requiere python3"
+fi
+
 test_make_target "help"
 test_make_target "info"
 
