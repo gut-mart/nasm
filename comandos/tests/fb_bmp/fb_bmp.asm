@@ -15,6 +15,8 @@
 ; NOTA: en un equipo sin acceso a /dev/fb0, fb_map devuelve -1 ya en el open y
 ;       el caso pasa sin llegar a mmap. La ruta de mmap solo se ejercita donde
 ;       /dev/fb0 es accesible (el Tecra). El test no dibuja nada.
+;              - fb_check_bpp: acepta 16, 24 y 32 bpp y rechaza el resto con
+;                FB_ERR_BPP (es la validación que fb_core aplica al final).
 ; USO:
 ;   make SRC=comandos/tests/fb_bmp/fb_bmp.asm
 ;   ./bin/fb_bmp
@@ -28,6 +30,7 @@ default rel
 
 extern lib_bmp_write
 extern fb_map
+extern fb_check_bpp
 extern print_string, print_nl
 
 %define SYS_UNLINK  87
@@ -69,6 +72,28 @@ section .data
     t_b10 db 'bmp ancho 0: devuelve -1', 0
 
     t_m1 db 'fb_map con size_mem=0: devuelve -1', 0
+
+    msg_sep_bpp db "--- fb_check_bpp (profundidades soportadas) ---", 10, 0
+    t_p1 db 'bpp 16: aceptado (FB_OK)', 0
+    t_p2 db 'bpp 24: aceptado (FB_OK)', 0
+    t_p3 db 'bpp 32: aceptado (FB_OK)', 0
+    t_p4 db 'bpp 8 (paleta): FB_ERR_BPP', 0
+    t_p5 db 'bpp 15: FB_ERR_BPP', 0
+    t_p6 db 'bpp 0: FB_ERR_BPP', 0
+    t_p7 db 'bpp 64: FB_ERR_BPP', 0
+    t_p8 db 'FB_ERR_BPP es negativo (lo detecta test/js)', 0
+
+    ; Tabla: bpp, resultado esperado, nombre del caso
+    align 8
+    tabla_bpp:
+        dq 16, FB_OK,      t_p1
+        dq 24, FB_OK,      t_p2
+        dq 32, FB_OK,      t_p3
+        dq 8,  FB_ERR_BPP, t_p4
+        dq 15, FB_ERR_BPP, t_p5
+        dq 0,  FB_ERR_BPP, t_p6
+        dq 64, FB_ERR_BPP, t_p7
+    tabla_bpp_fin:
 
 section .bss
     fallos  resd 1
@@ -231,6 +256,40 @@ _start:
     cmp rax, -1
     call .registrar
     mov rdi, t_m1
+    call .imprimir
+
+    ; =========================================================================
+    ; fb_check_bpp — solo 16, 24 y 32 bpp
+    ; =========================================================================
+    mov rdi, msg_sep_bpp
+    call print_string
+
+    lea r12, [tabla_bpp]
+.bucle_bpp:
+    call .preparar
+    mov rax, [r12]
+    mov dword [sinfo + ScreenInfo.bpp], eax
+    lea rdi, [sinfo]
+    call fb_check_bpp
+    cmp rax, [r12 + 8]
+    call .registrar
+    mov rdi, [r12 + 16]
+    call .imprimir
+    add r12, 24
+    lea rax, [tabla_bpp_fin]
+    cmp r12, rax
+    jb .bucle_bpp
+
+    ; Los llamantes detectan el error con 'test rax, rax / js'
+    call .preparar
+    mov dword [sinfo + ScreenInfo.bpp], 8
+    lea rdi, [sinfo]
+    call fb_check_bpp
+    test rax, rax
+    sets al
+    cmp al, 1
+    call .registrar
+    mov rdi, t_p8
     call .imprimir
 
     ; =========================================================================

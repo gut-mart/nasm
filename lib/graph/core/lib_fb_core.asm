@@ -7,6 +7,24 @@
 ;             es decir, un valor sin signo en [-4095, -1]. La comparación
 ;             anterior contra -1 solo detectaba EPERM; cualquier otro fallo
 ;             se daba por bueno y ptr_mem quedaba con un puntero basura.
+;   - fb_core: rechaza las profundidades de color que las librerías de dibujo
+;             no saben manejar. Antes aceptaba cualquier bpp: en un modo de
+;             8 bpp (paleta) o 15 bpp los motores calculaban bytes por píxel
+;             con bpp/8 y escribían colores sin sentido o fuera de su píxel.
+;
+; CONTRATO fb_core:
+;   Entrada: RDI = puntero a ScreenInfo (se rellena)
+;   Salida:  RAX = FB_OK (0)       ScreenInfo rellenada y utilizable
+;                  FB_ERR (-1)     no se pudo abrir o consultar /dev/fb0
+;                  FB_ERR_BPP (-2) ScreenInfo rellenada (sirve para informar),
+;                                  pero el bpp no es 16, 24 ni 32: NO dibujar
+;   Los dos errores son negativos: 'test rax, rax / js' los detecta ambos.
+;
+; CONTRATO fb_check_bpp:
+;   Entrada: RDI = puntero a ScreenInfo ya rellenada
+;   Salida:  RAX = FB_OK si bpp es 16, 24 o 32; FB_ERR_BPP en otro caso
+;   No modifica ningún otro registro. No hace syscalls (se puede testear
+;   con una ScreenInfo falsa).
 ; ==============================================================================
 
 %include "lib/constants.inc"
@@ -37,6 +55,7 @@ section .text
     global get_screen_cols
     global fb_core
     global fb_map
+    global fb_check_bpp
 
 ; --- FUNCIONES DE TERMINAL ---
 get_screen_size:
@@ -124,7 +143,10 @@ fb_core:
     mov dword [r12 + ScreenInfo.transp_len], eax
 
     sys_close rbx
-    mov rax, 0
+
+    ; 4. ¿Sabemos dibujar en esta profundidad? (FB_OK o FB_ERR_BPP)
+    mov rdi, r12
+    call fb_check_bpp
     jmp .fin
 
 .error_ioctl:
@@ -135,6 +157,23 @@ fb_core:
     pop r12
     pop rbx
     leave
+    ret
+
+; ------------------------------------------------------------------------------
+; fb_check_bpp — valida que la profundidad de color sea una de las soportadas
+; ------------------------------------------------------------------------------
+fb_check_bpp:
+    mov eax, dword [rdi + ScreenInfo.bpp]
+    cmp eax, 16
+    je .bpp_ok
+    cmp eax, 24
+    je .bpp_ok
+    cmp eax, 32
+    je .bpp_ok
+    mov rax, FB_ERR_BPP
+    ret
+.bpp_ok:
+    xor eax, eax                ; FB_OK
     ret
 
 fb_map:

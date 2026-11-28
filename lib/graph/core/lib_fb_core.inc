@@ -19,3 +19,8 @@ struc ScreenInfo
 endstruc
 
 %define ScreenInfo_size 72
+
+; Códigos de retorno de fb_core / fb_map / fb_check_bpp (en RAX)
+%define FB_OK        0      ; Correcto
+%define FB_ERR      -1      ; No se pudo abrir, consultar o mapear /dev/fb0
+%define FB_ERR_BPP  -2      ; Profundidad de color no soportada (solo 16/24/32)
