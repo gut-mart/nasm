@@ -17,6 +17,16 @@
 %define STDOUT      1
 %define STDERR      2
 
+; --- Códigos de salida de los comandos ---
+%define EXIT_OK         0   ; Todo correcto
+%define EXIT_ERROR      1   ; Error de uso o de sistema (argumentos, /dev/fb0...)
+%define EXIT_NO_DIBUJO  2   ; Argumentos válidos, pero no se dibujó nada
+                            ; (figura fuera de pantalla o dimensiones no válidas)
+%define EXIT_SIGINT     130 ; Interrumpido con Ctrl-C (convenio 128 + SIGINT)
+
+; Byte que entrega el terminal al pulsar Ctrl-C cuando ISIG está desactivado
+%define TECLA_CTRL_C    3
+
 ; --- Banderas para apertura de archivos (sys_open) ---
 %define O_RDONLY    0       ; Solo lectura
 %define O_WRONLY    1       ; Solo escritura
@@ -55,6 +65,7 @@
 %define TERMIOS_SIZE    36  ; Tamaño total de la estructura
 
 ; Bits de c_lflag relevantes
+%define ISIG        0x0001  ; Ctrl-C / Ctrl-Z / Ctrl-\ generan señales
 %define ICANON      0x0002  ; Modo canónico (lectura línea a línea)
 %define ECHO        0x0008  ; Eco de caracteres en pantalla
 

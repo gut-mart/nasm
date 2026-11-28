@@ -22,8 +22,22 @@
 ;
 ; CONTRATO lib_wait_key:
 ;   Entrada: ninguna
-;   Salida:  AL = código ASCII de la tecla pulsada (0 si tecla especial)
+;   Salida:  AL = código ASCII de la tecla pulsada (0 si no se leyó nada:
+;                 fin de fichero o error de lectura)
 ;            Restaura el modo del terminal antes de retornar.
+;
+;   Ctrl-C: mientras se espera, el terminal tiene ISIG desactivado, así que
+;   Ctrl-C NO mata el proceso: llega como una tecla más y la función retorna
+;   AL = TECLA_CTRL_C (3) con el terminal ya restaurado. El llamante decide
+;   qué hacer (lo habitual: restaurar el cursor y salir con EXIT_SIGINT).
+;   Lo mismo vale para Ctrl-Z (26) y Ctrl-\ (28).
+;
+;   CORRECCIÓN: antes solo se desactivaban ICANON y ECHO. Ctrl-C generaba
+;   SIGINT, el proceso moría dentro del read y nadie ejecutaba el paso de
+;   restauración: el terminal quedaba sin eco y con el cursor oculto.
+;
+;   LIMITACIÓN: una señal enviada desde fuera (kill, SIGTERM) sigue matando
+;   el proceso sin restaurar el terminal; no hay manejadores de señal.
 ; ==============================================================================
 
 %include "lib/constants.inc"
@@ -93,7 +107,7 @@ lib_cursor_show:
 ; Proceso:
 ;   1. Leer configuración actual del terminal (TCGETS)
 ;   2. Guardar copia de seguridad
-;   3. Desactivar ICANON y ECHO (modo raw mínimo)
+;   3. Desactivar ICANON, ECHO e ISIG (modo raw mínimo, Ctrl-C como tecla)
 ;   4. Aplicar nueva configuración (TCSETS)
 ;   5. Leer 1 byte de STDIN
 ;   6. Restaurar configuración original
@@ -105,6 +119,9 @@ lib_wait_key:
     push rbx
     push r12
     sub rsp, 8                  ; alineación
+
+    xor r12d, r12d              ; r12 = 1 si hay que restaurar el terminal
+    mov byte [key_buf], 0       ; si el read no entrega nada, se retorna 0
 
     ; --- 1. Leer configuración actual ---
     mov rax, SYS_IOCTL
@@ -128,9 +145,11 @@ lib_wait_key:
     dec ecx
     jnz .copiar
 
-    ; --- 3. Desactivar ICANON y ECHO en c_lflag ---
+    ; --- 3. Desactivar ICANON, ECHO e ISIG en c_lflag ---
+    ; Sin ISIG, Ctrl-C llega como byte 3 en vez de matar el proceso, y así
+    ; el paso 6 se ejecuta siempre.
     mov eax, dword [termios_raw + TERMIOS_LFLAG]
-    and eax, ~(ICANON | ECHO)
+    and eax, ~(ICANON | ECHO | ISIG)
     mov dword [termios_raw + TERMIOS_LFLAG], eax
 
     ; --- 4. Aplicar modo raw ---
@@ -139,6 +158,9 @@ lib_wait_key:
     mov rsi, TCSETS
     mov rdx, termios_raw
     syscall
+    cmp rax, 0
+    jl .leer_directo            ; No se cambió nada: nada que restaurar
+    mov r12d, 1
 
     ; --- 5. Leer 1 byte ---
 .leer_directo:
@@ -148,7 +170,9 @@ lib_wait_key:
     mov rdx, 1
     syscall
 
-    ; --- 6. Restaurar terminal ---
+    ; --- 6. Restaurar terminal (solo si se llegó a modificar) ---
+    test r12d, r12d
+    jz .retornar
     mov rax, SYS_IOCTL
     mov rdi, STDIN
     mov rsi, TCSETS
@@ -156,6 +180,7 @@ lib_wait_key:
     syscall
 
     ; --- 7. Retornar tecla en AL ---
+.retornar:
     movzx eax, byte [key_buf]
 
     add rsp, 8
