@@ -11,6 +11,7 @@
 
 default rel
 
+extern print_error
 extern print_string, print_int, print_nl
 extern fb_core, fb_map
 extern print_hex
@@ -59,7 +60,8 @@ section .data
     msg_par     db " (", 0
     msg_par_fin db " bits)", 0
     
-    msg_error   db "Error: Permiso denegado al leer /dev/fb0. Ejecuta con 'sudo'.", 0
+    msg_error   db "Error: Permiso denegado al leer /dev/fb0. Ejecuta con 'sudo'.", 10, 0
+    msg_aviso_bpp db "Aviso: profundidad de color no soportada por los comandos de dibujo (solo 16, 24 o 32 bpp).", 10, 0
 
 section .bss
     datos_fb resb ScreenInfo_size
@@ -120,6 +122,7 @@ modo_ayuda:
 modo_parseable:
     mov rdi, datos_fb
     call fb_core
+    call avisar_bpp             ; FB_ERR_BPP → aviso por stderr y seguir
     cmp rax, 0
     jl error_grafico
 
@@ -194,6 +197,7 @@ modo_parseable:
 modo_humano:
     mov rdi, datos_fb
     call fb_core
+    call avisar_bpp             ; FB_ERR_BPP → aviso por stderr y seguir
     cmp rax, 0
     jl error_grafico
 
@@ -292,9 +296,25 @@ modo_humano:
 
 error_grafico:
     mov rdi, msg_error
-    call print_string
-    call print_nl
+    call print_error
     sys_exit 1
+
+; ------------------------------------------------------------------------------
+; avisar_bpp — fb_core es un comando informativo: un framebuffer con una
+; profundidad que no sabemos dibujar se puede describir igualmente.
+; Entrada: RAX = resultado de fb_core (librería)
+; Salida:  RAX = 0 si era FB_ERR_BPP (tras avisar por stderr); intacto si no.
+; ------------------------------------------------------------------------------
+avisar_bpp:
+    cmp rax, FB_ERR_BPP
+    jne .fin
+    sub rsp, 8                  ; alineación ABI
+    mov rdi, msg_aviso_bpp
+    call print_error
+    add rsp, 8
+    xor eax, eax
+.fin:
+    ret
 
 fin_programa:
     sys_exit 0

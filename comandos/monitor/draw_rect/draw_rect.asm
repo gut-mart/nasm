@@ -47,6 +47,7 @@ section .data
     msg_error_args   db "Error: Numero de argumentos incorrecto. Usa '-h' para ayuda.", 10, 0
     msg_error_numero db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb     db "Error: No se pudo inicializar /dev/fb0.", 10, 0
+    msg_error_bpp db "Error: profundidad de color no soportada (solo 16, 24 o 32 bpp).", 10, 0
     msg_exito        db "Rectangulo procesado correctamente.", 10, 0
     msg_nada         db "Aviso: rectangulo fuera de pantalla o con ancho/alto no positivo, no se ha dibujado nada.", 10, 0
 
@@ -104,6 +105,8 @@ _start:
     ; --- Inicializar framebuffer ---
     mov rdi, datos_fb
     call fb_core
+    cmp rax, FB_ERR_BPP         ; /dev/fb0 accesible, pero bpp no soportado
+    je .error_bpp
     test rax, rax
     js .error_fb
 
@@ -136,6 +139,10 @@ _start:
     mov rdi, datos_fb
     call fb_core
     mov r15, rax
+    cmp rax, FB_ERR_BPP         ; la resolución es válida aunque no se pueda
+    jne .ayuda_fb_visto         ; dibujar: la ayuda la muestra igualmente
+    xor r15d, r15d
+.ayuda_fb_visto:
     mov rdi, msg_ayuda_1
     call print_string
     mov rdi, msg_ayuda_2
@@ -193,15 +200,20 @@ _start:
 
 .error_args:
     mov rdi, msg_error_args
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_numero:
     mov rdi, msg_error_numero
-    call print_string
+    call print_error
     sys_exit 1
+
+.error_bpp:
+    mov rdi, msg_error_bpp
+    call print_error
+    sys_exit EXIT_ERROR
 
 .error_fb:
     mov rdi, msg_error_fb
-    call print_string
+    call print_error
     sys_exit 1

@@ -15,6 +15,7 @@ default rel
 
 extern fb_core, fb_map
 extern lib_bmp_write
+extern print_error
 extern print_string, print_int, print_nl
 
 %define RUTA_MAX 512
@@ -42,6 +43,7 @@ section .data
 
     msg_error_args  db "Error: se requieren exactamente 2 argumentos. Usa '-h'.", 10, 0
     msg_error_fb    db "Error: no se pudo acceder a /dev/fb0.", 10, 0
+    msg_error_bpp db "Error: profundidad de color no soportada (solo 16, 24 o 32 bpp).", 10, 0
     msg_error_bmp   db "Error: no se pudo escribir el archivo. ¿Existe la ruta?", 10, 0
     msg_error_largo db "Error: la ruta resultante supera el limite de 512 caracteres.", 10, 0
 
@@ -126,6 +128,8 @@ _start:
     ; --- Framebuffer ---
     mov rdi, datos_fb
     call fb_core
+    cmp rax, FB_ERR_BPP         ; /dev/fb0 accesible, pero bpp no soportado
+    je .error_bpp
     test rax, rax
     js .error_fb
 
@@ -173,6 +177,10 @@ _start:
     mov rdi, datos_fb
     call fb_core
     mov r15, rax
+    cmp rax, FB_ERR_BPP         ; la resolución es válida aunque no se pueda
+    jne .ayuda_fb_visto         ; dibujar: la ayuda la muestra igualmente
+    xor r15d, r15d
+.ayuda_fb_visto:
     cmp r15, 0
     jl .ayuda_sin_res
     mov edi, dword [datos_fb + ScreenInfo.width]
@@ -188,20 +196,25 @@ _start:
 
 .error_args:
     mov rdi, msg_error_args
-    call print_string
+    call print_error
     sys_exit 1
+
+.error_bpp:
+    mov rdi, msg_error_bpp
+    call print_error
+    sys_exit EXIT_ERROR
 
 .error_fb:
     mov rdi, msg_error_fb
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_bmp:
     mov rdi, msg_error_bmp
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_largo:
     mov rdi, msg_error_largo
-    call print_string
+    call print_error
     sys_exit 1

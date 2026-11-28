@@ -44,6 +44,7 @@ section .data
     msg_error_args db "Error: Numero de argumentos incorrecto. Usa '-h' para ayuda.", 10, 0
     msg_error_num  db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb   db "Error: No se pudo inicializar /dev/fb0.", 10, 0
+    msg_error_bpp db "Error: profundidad de color no soportada (solo 16, 24 o 32 bpp).", 10, 0
     msg_exito      db "Circulo dibujado correctamente.", 10, 0
     msg_nada         db "Aviso: circulo fuera de pantalla o con radio no valido, no se ha dibujado nada.", 10, 0
 
@@ -96,6 +97,8 @@ _start:
     ; --- Inicializar framebuffer ---
     mov rdi, datos_fb
     call fb_core
+    cmp rax, FB_ERR_BPP         ; /dev/fb0 accesible, pero bpp no soportado
+    je .error_bpp
     test rax, rax
     js .error_fb
 
@@ -159,15 +162,20 @@ _start:
 
 .error_args:
     mov rdi, msg_error_args
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_num:
     mov rdi, msg_error_num
-    call print_string
+    call print_error
     sys_exit 1
+
+.error_bpp:
+    mov rdi, msg_error_bpp
+    call print_error
+    sys_exit EXIT_ERROR
 
 .error_fb:
     mov rdi, msg_error_fb
-    call print_string
+    call print_error
     sys_exit 1

@@ -366,6 +366,40 @@ test_command_exit_code() {
     fi
     rm -f "$ERR_FILE"
 }
+# ==============================================================================
+# FUNCIÓN: test_error_to_stderr
+# Verifica que, ante un error, el comando no escribe nada en la salida
+# estándar y deja el mensaje en la salida de errores (además de exit != 0).
+# Así 'comando > archivo' o 'x=$(comando)' nunca capturan un mensaje de error.
+# ==============================================================================
+test_error_to_stderr() {
+    local CMD_NAME="$1"
+    shift
+    local ARGS=("$@")
+    local DESC="$CMD_NAME ${ARGS[*]:-(sin args)} → error por stderr, stdout vacío"
+    local BIN="$PROJECT_ROOT/bin/$CMD_NAME"
+
+    if [ ! -x "$BIN" ]; then
+        assert_fail "$DESC" "binario no existe"
+        return
+    fi
+
+    local ERR_FILE OUT EXIT_CODE
+    ERR_FILE="$(mktemp)"
+    OUT="$("$BIN" "${ARGS[@]}" 2> "$ERR_FILE")"
+    EXIT_CODE=$?
+
+    if [ $EXIT_CODE -eq 0 ]; then
+        assert_fail "$DESC" "devolvió 0"
+    elif [ -n "$OUT" ]; then
+        assert_fail "$DESC" "escribió en stdout: $OUT"
+    elif [ ! -s "$ERR_FILE" ]; then
+        assert_fail "$DESC" "stderr vacío"
+    else
+        assert_pass "$DESC"
+    fi
+    rm -f "$ERR_FILE"
+}
 
 
 # EJECUCIÓN DE TESTS
@@ -496,6 +530,25 @@ test_command_rejects_error "abs" "-2147483649"         # magnitud > |INT32_MIN|
 section "Terminal y códigos de salida"
 
 test_ctrl_c "test_console"
+
+# Los mensajes de error van por stderr; stdout queda limpio.
+test_error_to_stderr "draw_pixel"
+test_error_to_stderr "draw_pixel"  "basura1" "basura2" "basura3"
+test_error_to_stderr "draw_rect"
+test_error_to_stderr "draw_rect"   "1" "2" "basura" "4" "5"
+test_error_to_stderr "draw_line"
+test_error_to_stderr "draw_line"   "1" "2" "3" "4" "basura"
+test_error_to_stderr "draw_circle"
+test_error_to_stderr "draw_circle" "1" "2" "basura" "4"
+test_error_to_stderr "screenshot"
+test_error_to_stderr "abs"
+test_error_to_stderr "abs"   "basura"
+test_error_to_stderr "min"   "basura1" "basura2"
+test_error_to_stderr "max"   "basura1" "basura2"
+test_error_to_stderr "clamp" "5" "10" "0"
+test_error_to_stderr "div"   "5" "0"
+test_error_to_stderr "mod"   "5" "0"
+test_error_to_stderr "pow"   "2" "31"
 
 # Figuras que no dibujan nada: exit 2 (EXIT_NO_DIBUJO), no exit 0.
 test_command_exit_code 2 "draw_pixel"  "-1" "-1" "0xFFFFFF"            # fuera

@@ -19,6 +19,7 @@ default rel
 
 extern lib_math_div_int32cval
 extern lib_string_int32cval
+extern print_error
 extern print_string, print_int, print_nl
 
 section .data
@@ -133,15 +134,15 @@ _start:
 
 .error_args:
     mov rdi, msg_error_args
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_numero:
     mov rdi, msg_error_numero
-    call print_string
+    call print_error
     sys_exit 1
 
 .error_div:
     mov rdi, msg_error_div
-    call print_string
+    call print_error
     sys_exit 1

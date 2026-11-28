@@ -21,6 +21,7 @@ default rel
 extern fb_core, fb_map
 extern lib_draw_rectfast
 extern lib_rdtsc_init, lib_rdtsc_start, lib_rdtsc_stop, lib_rdtsc_method
+extern print_error
 extern print_string, print_int, print_nl
 extern lib_uint32_string
 
@@ -41,6 +42,7 @@ section .data
     msg_ticks    db "Ticks:      ", 0
 
     msg_error_fb db "Error: no se pudo acceder a /dev/fb0. Ejecuta con sudo.", 10, 0
+    msg_error_bpp db "Error: profundidad de color no soportada (solo 16, 24 o 32 bpp).", 10, 0
 
     ; Color de relleno para el benchmark (negro — minimiza contención de bus)
     color_bench  dd 0x00000000
@@ -77,6 +79,8 @@ _start:
     ; --- 2. Inicializar framebuffer ---
     mov rdi, datos_fb
     call fb_core
+    cmp rax, FB_ERR_BPP         ; /dev/fb0 accesible, pero bpp no soportado
+    je .error_bpp
     test rax, rax
     js .error_fb
 
@@ -175,7 +179,12 @@ _start:
     call print_string
     sys_exit 0
 
+.error_bpp:
+    mov rdi, msg_error_bpp
+    call print_error
+    sys_exit EXIT_ERROR
+
 .error_fb:
     mov rdi, msg_error_fb
-    call print_string
+    call print_error
     sys_exit 1
