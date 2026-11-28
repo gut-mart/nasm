@@ -2,7 +2,7 @@
 ; RUTA: ./comandos/monitor/draw_rect/draw_rect.asm
 ; DESCRIPCIÓN: Dibuja un rectángulo sólido con clipping automático.
 ;              Coordenadas fuera de pantalla se recortan (clipping parcial) o
-;              se ignoran silenciosamente si el rectángulo está totalmente fuera.
+;              se avisa y se sale con exit 2 si el rectángulo está totalmente fuera.
 ;              Eliminado flag --tics: usar bench_rect para mediciones de CPU.
 ; ==============================================================================
 
@@ -16,6 +16,7 @@ extern fb_core, fb_map
 extern lib_draw_rectcval
 extern lib_string_int32cval
 extern lib_color_pack
+extern print_error
 extern print_string, print_nl, print_int
 
 section .bss
@@ -47,6 +48,7 @@ section .data
     msg_error_numero db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb     db "Error: No se pudo inicializar /dev/fb0.", 10, 0
     msg_exito        db "Rectangulo procesado correctamente.", 10, 0
+    msg_nada         db "Aviso: rectangulo fuera de pantalla o con ancho/alto no positivo, no se ha dibujado nada.", 10, 0
 
 section .text
     global _start
@@ -116,7 +118,7 @@ _start:
     call lib_color_pack
     mov dword [color], eax
 
-    ; --- Dibujar (clipping: CF=1 si totalmente fuera → ignorar) ---
+    ; --- Dibujar (clipping: CF=1 si totalmente fuera → exit 2) ---
     mov rdi, datos_fb
     mov esi, dword [coord_x]
     mov edx, dword [coord_y]
@@ -124,7 +126,7 @@ _start:
     mov r8d, dword [height]
     mov r9d, dword [color]
     call lib_draw_rectcval
-    ; CF=1 significa totalmente fuera → exit 0 silencioso
+    jc .nada_dibujado       ; CF=1: la librería no ha tocado el framebuffer
 
     mov rdi, msg_exito
     call print_string
@@ -183,6 +185,11 @@ _start:
     mov rdi, msg_ayuda_e2
     call print_string
     sys_exit 0
+
+.nada_dibujado:
+    mov rdi, msg_nada
+    call print_error
+    sys_exit EXIT_NO_DIBUJO
 
 .error_args:
     mov rdi, msg_error_args

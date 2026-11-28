@@ -2,7 +2,7 @@
 ; RUTA: ./comandos/monitor/draw_circle/draw_circle.asm
 ; DESCRIPCIÓN: Dibuja un círculo dado su centro y radio.
 ;              Usa Bresenham (punto medio) con clipping. Círculos totalmente
-;              fuera de pantalla se ignoran silenciosamente.
+;              fuera de pantalla no se dibujan (aviso y exit 2).
 ;              Eliminado flag --tics: usar bench_rect para mediciones de CPU.
 ; ==============================================================================
 
@@ -16,6 +16,7 @@ extern fb_core, fb_map
 extern lib_draw_circlecval
 extern lib_string_int32cval
 extern lib_color_pack
+extern print_error
 extern print_string, print_nl, print_int
 
 section .bss
@@ -35,7 +36,7 @@ section .data
     msg_ayuda_7 db "  COLOR   Valor del color (soporta multiples bases numericas).", 10, 0
     msg_ayuda_8 db "  -h      Muestra este panel de ayuda.", 10, 10, 0
     msg_ayuda_9 db "Nota: el circulo se recorta si sale de pantalla.", 10, 0
-    msg_ayuda_A db "      Si queda totalmente fuera, se ignora (exit 0).", 10, 10, 0
+    msg_ayuda_A db "      Si queda totalmente fuera no se dibuja (exit 2).", 10, 10, 0
     msg_ayuda_B db "Ejemplos:", 10, 0
     msg_ayuda_C db "  draw_circle 640 400 200 0xFFFFFF   ; Circulo blanco centrado", 10, 0
     msg_ayuda_D db "  draw_circle 0 0 300 0xFF0000       ; Recortado en la esquina", 10, 0
@@ -44,6 +45,7 @@ section .data
     msg_error_num  db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb   db "Error: No se pudo inicializar /dev/fb0.", 10, 0
     msg_exito      db "Circulo dibujado correctamente.", 10, 0
+    msg_nada         db "Aviso: circulo fuera de pantalla o con radio no valido, no se ha dibujado nada.", 10, 0
 
 section .text
     global _start
@@ -108,14 +110,14 @@ _start:
     call lib_color_pack
     mov dword [color], eax
 
-    ; --- Dibujar (clipping: CF=1 si totalmente fuera → ignorar) ---
+    ; --- Dibujar (clipping: CF=1 si totalmente fuera → exit 2) ---
     mov rdi, datos_fb
     mov esi, dword [centro_x]
     mov edx, dword [centro_y]
     mov ecx, dword [radio]
     mov r8d, dword [color]
     call lib_draw_circlecval
-    ; CF=1 significa totalmente fuera → exit 0 silencioso
+    jc .nada_dibujado       ; CF=1: la librería no ha tocado el framebuffer
 
     mov rdi, msg_exito
     call print_string
@@ -149,6 +151,11 @@ _start:
     mov rdi, msg_ayuda_D
     call print_string
     sys_exit 0
+
+.nada_dibujado:
+    mov rdi, msg_nada
+    call print_error
+    sys_exit EXIT_NO_DIBUJO
 
 .error_args:
     mov rdi, msg_error_args

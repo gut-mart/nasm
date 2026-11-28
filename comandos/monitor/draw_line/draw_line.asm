@@ -15,6 +15,7 @@ extern fb_core, fb_map
 extern lib_draw_linecval
 extern lib_string_int32cval
 extern lib_color_pack
+extern print_error
 extern print_string, print_nl, print_int
 
 section .bss
@@ -34,7 +35,7 @@ section .data
     msg_ayuda_6 db "  COLOR   Valor del color (soporta multiples bases numericas).", 10, 0
     msg_ayuda_7 db "  -h      Muestra este panel de ayuda.", 10, 10, 0
     msg_ayuda_8 db "Nota: la linea se recorta si sale de pantalla.", 10, 0
-    msg_ayuda_9 db "      Si queda totalmente fuera, se ignora (exit 0).", 10, 10, 0
+    msg_ayuda_9 db "      Si queda totalmente fuera no se dibuja (exit 2).", 10, 10, 0
     msg_ayuda_A db "Ejemplos:", 10, 0
     msg_ayuda_B db "  draw_line 0 0 1279 799 0xFFFFFF    ; Diagonal blanca", 10, 0
     msg_ayuda_C db "  draw_line 640 0 640 799 0xFF0000   ; Linea vertical roja", 10, 0
@@ -43,6 +44,7 @@ section .data
     msg_error_numero db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb     db "Error: No se pudo inicializar /dev/fb0.", 10, 0
     msg_exito        db "Linea dibujada correctamente.", 10, 0
+    msg_nada         db "Aviso: linea fuera de pantalla, no se ha dibujado nada.", 10, 0
 
 section .text
     global _start
@@ -112,7 +114,7 @@ _start:
     call lib_color_pack
     mov dword [color], eax
 
-    ; --- Dibujar (clipping: CF=1 si totalmente fuera → ignorar) ---
+    ; --- Dibujar (clipping: CF=1 si totalmente fuera → exit 2) ---
     mov rdi, datos_fb
     mov esi, dword [coord_x1]
     mov edx, dword [coord_y1]
@@ -120,7 +122,7 @@ _start:
     mov r8d, dword [coord_y2]
     mov r9d, dword [color]
     call lib_draw_linecval
-    ; CF=1 significa totalmente fuera → exit 0 silencioso
+    jc .nada_dibujado       ; CF=1: la librería no ha tocado el framebuffer
 
     mov rdi, msg_exito
     call print_string
@@ -152,6 +154,11 @@ _start:
     mov rdi, msg_ayuda_C
     call print_string
     sys_exit 0
+
+.nada_dibujado:
+    mov rdi, msg_nada
+    call print_error
+    sys_exit EXIT_NO_DIBUJO
 
 .error_args:
     mov rdi, msg_error_args

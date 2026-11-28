@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; RUTA: ./comandos/monitor/draw_pixel/draw_pixel.asm
 ; DESCRIPCIÓN: Dibuja un píxel en el Framebuffer.
-;              Coordenadas fuera de pantalla se ignoran silenciosamente (exit 0).
+;              Coordenadas fuera de pantalla no se dibujan (aviso y exit 2).
 ;              Eliminado flag --tics: usar bench_rect para mediciones de CPU.
 ; ==============================================================================
 
@@ -15,6 +15,7 @@ extern lib_color_pack
 extern fb_core, fb_map
 extern lib_draw_pixelcval
 extern lib_string_int32cval
+extern print_error
 extern print_string, print_nl, print_int
 
 section .bss
@@ -36,15 +37,16 @@ section .data
     msg_ayuda_A db "  Hexadecimal (0x)      : 0xFF0000 (Rojo puro)", 10, 0
     msg_ayuda_B db "  Binario (0b)          : 0b111111110000000000000000", 10, 0
     msg_ayuda_C db "  Octal (0o)            : 0o77600000", 10, 10, 0
-    msg_ayuda_D db "Nota: coordenadas fuera de pantalla se ignoran (exit 0).", 10, 0
+    msg_ayuda_D db "Nota: coordenadas fuera de pantalla no se dibujan (exit 2).", 10, 0
     msg_ayuda_E db "Ejemplos:", 10, 0
     msg_ayuda_F db "  draw_pixel 960 540 0xFF0000   ; Rojo en el centro", 10, 0
-    msg_ayuda_G db "  draw_pixel -10 -10 0xFFFFFF  ; Ignorado silenciosamente", 10, 0
+    msg_ayuda_G db "  draw_pixel -10 -10 0xFFFFFF  ; Fuera de pantalla: exit 2", 10, 0
 
     msg_error_args   db "Error: Numero de argumentos incorrecto. Usa '-h'.", 10, 0
     msg_error_numero db "Error: Argumento no es un numero valido.", 10, 0
     msg_error_fb     db "Error: No se pudo inicializar /dev/fb0.", 10, 0
     msg_exito        db "Pixel dibujado correctamente.", 10, 0
+    msg_nada         db "Aviso: pixel fuera de pantalla, no se ha dibujado nada.", 10, 0
 
 section .text
     global _start
@@ -106,13 +108,13 @@ _start:
     call lib_color_pack
     mov dword [color], eax
 
-    ; --- Dibujar (cval: fuera de pantalla → CF=1, ignorar silenciosamente) ---
+    ; --- Dibujar (cval: fuera de pantalla → CF=1, exit 2) ---
     mov rdi, datos_fb
     mov esi, dword [coord_x]
     mov edx, dword [coord_y]
     mov ecx, dword [color]
     call lib_draw_pixelcval
-    ; CF=1 significa fuera de pantalla → exit 0 silencioso (no es error)
+    jc .nada_dibujado       ; CF=1: la librería no ha tocado el framebuffer
 
     mov rdi, msg_exito
     call print_string
@@ -155,6 +157,11 @@ _start:
     mov rdi, msg_ayuda_G
     call print_string
     sys_exit 0
+
+.nada_dibujado:
+    mov rdi, msg_nada
+    call print_error
+    sys_exit EXIT_NO_DIBUJO
 
 .error_args:
     mov rdi, msg_error_args

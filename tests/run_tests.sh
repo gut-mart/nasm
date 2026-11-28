@@ -38,6 +38,7 @@ NC='\033[0m'
 TOTAL=0
 PASSED=0
 FAILED=0
+SKIPPED=0
 FAILED_TESTS=()
 
 # ==============================================================================
@@ -58,6 +59,21 @@ assert_fail() {
     FAILED=$((FAILED + 1))
     FAILED_TESTS+=("$NAME")
     echo -e "  ${RED}FAIL${NC}  $NAME"
+    if [ -n "$REASON" ]; then
+        echo -e "        ${YELLOW}↳ $REASON${NC}"
+    fi
+}
+
+# ==============================================================================
+# FUNCIÓN: assert_skip
+# Anota un test que no se puede ejecutar en esta máquina (falta una
+# herramienta o el framebuffer). No cuenta ni como pasado ni como fallido.
+# ==============================================================================
+assert_skip() {
+    local NAME="$1"
+    local REASON="${2:-}"
+    SKIPPED=$((SKIPPED + 1))
+    echo -e "  ${YELLOW}SKIP${NC}  $NAME"
     if [ -n "$REASON" ]; then
         echo -e "        ${YELLOW}↳ $REASON${NC}"
     fi
@@ -280,6 +296,76 @@ test_command_rejects_error() {
         assert_fail "$DESC" "devolvió 0 con args ${ARGS[*]} (debería dar error lógico)"
     fi
 }
+# ==============================================================================
+# FUNCIÓN: test_ctrl_c
+# Verifica que lib_wait_key restaura el terminal y el cursor cuando se pulsa
+# Ctrl-C. Usa tests/test_ctrl_c.py, que crea su propio pseudoterminal.
+# Se omite si no hay python3.
+# ==============================================================================
+test_ctrl_c() {
+    local CMD_NAME="$1"
+    local DESC="$CMD_NAME restaura el terminal tras Ctrl-C (exit 130)"
+    local BIN="$PROJECT_ROOT/bin/$CMD_NAME"
+
+    if [ ! -x "$BIN" ]; then
+        assert_fail "$DESC" "binario no existe"
+        return
+    fi
+    if ! command -v python3 > /dev/null 2>&1; then
+        assert_skip "$DESC" "requiere python3 (para crear el pseudoterminal)"
+        return
+    fi
+
+    local REASON
+    if REASON="$(python3 "$SCRIPT_DIR/test_ctrl_c.py" "$BIN" 2>&1)"; then
+        assert_pass "$DESC"
+    else
+        assert_fail "$DESC" "$REASON"
+    fi
+}
+
+# ==============================================================================
+# FUNCIÓN: test_command_exit_code
+# Verifica el código de salida exacto de un comando gráfico, que la salida
+# estándar queda vacía y que el aviso va por la salida de errores.
+#
+# Necesita /dev/fb0 con permiso de lectura y escritura, así que se omite en
+# las máquinas sin framebuffer. Solo se usa con figuras que NO dibujan nada
+# (fuera de pantalla o dimensiones no válidas): no altera la pantalla.
+# ==============================================================================
+test_command_exit_code() {
+    local EXPECTED="$1"
+    local CMD_NAME="$2"
+    shift 2
+    local ARGS=("$@")
+    local DESC="$CMD_NAME ${ARGS[*]} → exit $EXPECTED con aviso por stderr"
+    local BIN="$PROJECT_ROOT/bin/$CMD_NAME"
+
+    if [ ! -x "$BIN" ]; then
+        assert_fail "$DESC" "binario no existe"
+        return
+    fi
+    if [ ! -r /dev/fb0 ] || [ ! -w /dev/fb0 ]; then
+        assert_skip "$DESC" "requiere acceso a /dev/fb0"
+        return
+    fi
+
+    local ERR_FILE OUT EXIT_CODE
+    ERR_FILE="$(mktemp)"
+    OUT="$("$BIN" "${ARGS[@]}" 2> "$ERR_FILE")"
+    EXIT_CODE=$?
+
+    if [ $EXIT_CODE -ne "$EXPECTED" ]; then
+        assert_fail "$DESC" "código de salida $EXIT_CODE"
+    elif [ -n "$OUT" ]; then
+        assert_fail "$DESC" "escribió en stdout: $OUT"
+    elif [ ! -s "$ERR_FILE" ]; then
+        assert_fail "$DESC" "no escribió el aviso en stderr"
+    else
+        assert_pass "$DESC"
+    fi
+    rm -f "$ERR_FILE"
+}
 
 
 # EJECUCIÓN DE TESTS
@@ -322,6 +408,7 @@ test_command_compiles "comandos/monitor/draw_rect/draw_rect.asm"
 test_command_compiles "comandos/monitor/draw_line/draw_line.asm"
 test_command_compiles "comandos/monitor/draw_circle/draw_circle.asm"
 test_command_compiles "comandos/monitor/screenshot/screenshot.asm"
+test_command_compiles "comandos/monitor/test_console/test_console.asm"
 test_command_compiles "comandos/chrono/bench_rect/bench_rect.asm"
 
 # --- tools/math ---
@@ -405,6 +492,19 @@ test_command_rejects_error "abs" "5000000000"          # no cabe en 32 bits
 test_command_rejects_error "abs" "0o77777777777"       # octal > 32 bits
 test_command_rejects_error "abs" "-2147483649"         # magnitud > |INT32_MIN|
 
+# --- Sección 5b: Terminal y códigos de salida ---
+section "Terminal y códigos de salida"
+
+test_ctrl_c "test_console"
+
+# Figuras que no dibujan nada: exit 2 (EXIT_NO_DIBUJO), no exit 0.
+test_command_exit_code 2 "draw_pixel"  "-1" "-1" "0xFFFFFF"            # fuera
+test_command_exit_code 2 "draw_rect"   "0" "0" "0" "10" "0xFFFFFF"     # ancho 0
+test_command_exit_code 2 "draw_rect"   "-50" "-50" "10" "10" "0xFFFFFF" # fuera
+test_command_exit_code 2 "draw_line"   "-10" "-10" "-5" "-5" "0xFFFFFF" # fuera
+test_command_exit_code 2 "draw_circle" "0" "0" "0" "0xFFFFFF"          # radio 0
+test_command_exit_code 2 "draw_circle" "-500" "-500" "10" "0xFFFFFF"   # fuera
+
 # --- Sección 6: Tests unitarios de librerías ---
 section "Tests unitarios de librerías"
 
@@ -426,6 +526,9 @@ echo ""
 echo "================================================================"
 if [ $FAILED -eq 0 ]; then
     echo -e "${GREEN}✅ Todos los tests pasaron: $PASSED/$TOTAL${NC}"
+    if [ $SKIPPED -gt 0 ]; then
+        echo -e "${YELLOW}   Omitidos en esta máquina: $SKIPPED${NC}"
+    fi
     echo "================================================================"
     exit 0
 else
