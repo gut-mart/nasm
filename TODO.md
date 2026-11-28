@@ -685,8 +685,8 @@ ejecuta el programa hasta el final; el puente termina solo. Tests:
 `tests/test_gdb_tunel.py` (puente con `cat`, sin red) y comprobación estática
 de que el Makefile no arranca `gdbserver` con un puerto TCP.
 
-**Sin verificar:** la configuración «Depurar Remoto» de VS Code (F5); solo se
-ha probado con `gdb` en línea de comandos, que usa la misma conexión.
+Verificado también desde VS Code (2026-11-28): con la configuración «Depurar
+Remoto (SSH + gdbserver)», F5 conecta y se detiene en `_start`.
 
 **Ubicación:**
 - `Makefile`, `config.example.mk`, `.vscode/launch.json`
