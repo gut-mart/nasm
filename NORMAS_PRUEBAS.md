@@ -146,6 +146,11 @@ La suite (`tests/run_tests.sh`) comprueba:
 - Respuesta a `-h` con exit 0 y salida no vacía.
 - Rechazo de argumentos inválidos con exit ≠ 0.
 - Ejecución de tests unitarios de librerías (exit code del binario).
+- Restauración del terminal tras Ctrl-C (`tests/test_ctrl_c.py`, en un
+  pseudoterminal; se omite si no hay `python3`).
+- Código de salida 2 de los comandos de dibujo cuando no se dibuja nada. Estos
+  casos necesitan `/dev/fb0` y aparecen como `SKIP` en las máquinas sin
+  framebuffer; no alteran la pantalla porque ninguno llega a dibujar.
 
 ### Añadir un comando nuevo a la suite
 

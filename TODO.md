@@ -530,3 +530,38 @@ el error acumulado del punto de recorte en vez de reiniciarlo.
 - `lib/graph/draw/line/lib_draw_linecval.asm`
 - `lib/graph/draw/circle/lib_draw_circlecval.asm`
 - `comandos/tests/draw_bpp/draw_bpp.asm`
+
+### Ctrl-C en `lib_wait_key` y código de salida cuando no se dibuja nada
+
+**Resuelto:** 2026-11-28
+
+**Descripción:**
+Dos asperezas de la revisión de código:
+
+1. `lib_wait_key` solo desactivaba `ICANON` y `ECHO`. Con Ctrl-C el núcleo
+   enviaba SIGINT, el proceso moría dentro del `read` y nunca se ejecutaba la
+   restauración: el terminal quedaba sin eco y con el cursor oculto.
+2. Los comandos de dibujo ignoraban el CF de la capa `cval`: aunque no se
+   pintara nada imprimían «dibujado correctamente» y salían con 0, así que ni
+   el usuario ni un script podían distinguirlo de un dibujo real.
+
+**Solución aplicada:**
+1. `lib_wait_key` desactiva también `ISIG`: Ctrl-C llega como tecla (`AL` = 3),
+   se restaura el terminal y el llamante decide. `test_console` restaura el
+   cursor y sale con 130. El terminal solo se restaura si se llegó a cambiar.
+2. `draw_pixel`, `draw_rect`, `draw_line` y `draw_circle` avisan por stderr y
+   salen con `EXIT_NO_DIBUJO` = 2 cuando el `cval` devuelve CF=1. Cambia el
+   comportamiento documentado antes (exit 0 silencioso).
+
+Tests: `tests/test_ctrl_c.py` (pseudoterminal) y 6 casos de código de salida
+que requieren `/dev/fb0` (`SKIP` sin framebuffer). Suite: 86 tests en la
+máquina de desarrollo, 92 en el Tecra M10 (verificado el 2026-11-28).
+
+**Limitación conocida:** una señal externa (`kill`) sigue dejando el terminal
+sin restaurar; haría falta un manejador de señales. Los mensajes de error de
+los comandos siguen saliendo por stdout (solo el aviso nuevo va por stderr).
+
+**Ubicación:**
+- `lib/io/lib_console.asm`, `lib/constants.inc`
+- `comandos/monitor/draw_*/`, `comandos/monitor/test_console/`
+- `tests/run_tests.sh`, `tests/test_ctrl_c.py`

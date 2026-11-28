@@ -118,7 +118,7 @@ numéricos en decimal, hexadecimal (`0x...`), binario (`0b...`) y octal (`0o...`
 | Comando | Descripción |
 |---|---|
 | `fb_core` | Diagnóstico del framebuffer (resolución, bpp, offsets de color). |
-| `draw_pixel` | Dibuja un píxel en (X, Y). Coordenadas fuera de pantalla se ignoran. |
+| `draw_pixel` | Dibuja un píxel en (X, Y). Fuera de pantalla no dibuja y sale con código 2. |
 | `draw_rect` | Dibuja un rectángulo sólido. Clipping automático si sale de pantalla. |
 | `draw_line` | Dibuja una línea entre dos puntos. Clipping Cohen-Sutherland. |
 | `draw_circle` | Dibuja un círculo con algoritmo de punto medio. Clipping automático. |

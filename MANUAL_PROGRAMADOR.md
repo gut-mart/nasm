@@ -206,7 +206,8 @@ Todas con patrón fast/cval. ABI común: `RDI=ScreenInfo`, luego coordenadas.
 | circle | `lib_draw_circlecval` | `lib_draw_circlefast` | ESI=Xc, EDX=Yc, ECX=radio, R8D=color |
 
 Los `cval` hacen clipping. CF=1 si la figura queda totalmente fuera (el llamante
-puede ignorarlo — los comandos de usuario lo tratan como exit 0, no como error).
+puede ignorarlo — los comandos de usuario avisan por stderr y salen con
+`EXIT_NO_DIBUJO` = 2, distinto del 1 de los errores de uso o de `/dev/fb0`).
 Los `fast` asumen coordenadas válidas.
 
 `lib_draw_rectcval` devuelve también CF=1, sin dibujar nada, si `W <= 0` o
@@ -302,7 +303,29 @@ file_close: RDI=fd → RAX=0 o error.
 lib_cursor_hide: oculta el cursor del terminal (ANSI ESC[?25l).
 lib_cursor_show: lo restaura (ANSI ESC[?25h).
 lib_wait_key:    espera una pulsación de tecla en modo raw (TCGETS/TCSETS).
+                 Salida: AL = tecla (0 si no se leyó nada).
 ```
+
+Mientras espera, `lib_wait_key` desactiva `ICANON`, `ECHO` e `ISIG`. Sin `ISIG`,
+Ctrl-C no mata el proceso: llega como una tecla más (`AL = TECLA_CTRL_C` = 3) y
+la función retorna con el terminal ya restaurado. El llamante debe comprobarlo,
+restaurar el cursor y salir con `EXIT_SIGINT` (130):
+
+```nasm
+    call lib_wait_key
+    mov ebx, eax
+    call lib_cursor_show
+    cmp bl, TECLA_CTRL_C
+    je .interrumpido            ; sys_exit EXIT_SIGINT
+```
+
+Una señal enviada desde fuera (`kill`) sigue matando el proceso sin restaurar
+el terminal: no hay manejadores de señal.
+
+### Códigos de salida
+
+Definidos en `lib/constants.inc`: `EXIT_OK` (0), `EXIT_ERROR` (1),
+`EXIT_NO_DIBUJO` (2, el `cval` devolvió CF=1) y `EXIT_SIGINT` (130).
 
 
 

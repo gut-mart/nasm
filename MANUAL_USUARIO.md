@@ -82,21 +82,36 @@ sudo ./bin/fb_core          # diagnóstico completo
 ./bin/fb_core -h            # ayuda
 ```
 
+### Códigos de salida de los comandos de dibujo
+
+| Código | Significado |
+|---|---|
+| 0 | Se ha dibujado la figura (entera o recortada). |
+| 1 | Error: argumentos incorrectos o no se pudo abrir `/dev/fb0`. |
+| 2 | Argumentos válidos, pero no se ha dibujado nada: la figura queda totalmente fuera de pantalla o sus dimensiones no son válidas. Se avisa por la salida de errores. |
+
+El código 2 permite a un script distinguir «dibujado» de «no se ve nada»:
+
+```bash
+draw_rect "$X" "$Y" 100 100 0xFF0000 || echo "no se ha pintado (codigo $?)"
+```
+
 ### draw_pixel
 
 Dibuja un píxel en la posición (X, Y) del color indicado. Acepta coordenadas
-fuera de pantalla — si el píxel queda fuera simplemente se ignora (exit 0).
+fuera de pantalla — si el píxel queda fuera no se dibuja nada, se avisa por la
+salida de errores y el comando termina con exit 2.
 
 ```bash
 sudo ~/bin/draw_pixel 960 540 0xFF0000    # píxel rojo en el centro
-sudo ~/bin/draw_pixel -10 -10 0xFF0000   # fuera de pantalla, ignorado
+sudo ~/bin/draw_pixel -10 -10 0xFF0000   # fuera de pantalla: exit 2
 ```
 
 ### draw_rect
 
 Dibuja un rectángulo sólido. Recorta automáticamente (clipping) la parte que
 quede fuera de pantalla. Si queda totalmente fuera, o si el ancho o el alto
-son cero o negativos, no dibuja nada (exit 0).
+son cero o negativos, no dibuja nada (exit 2).
 
 ```bash
 sudo ~/bin/draw_rect 0 0 1280 800 0xFF0000      # pantalla completa en rojo
@@ -106,7 +121,7 @@ sudo ~/bin/draw_rect -50 -50 200 200 0x00FF00   # recortado en la esquina
 ### draw_line
 
 Dibuja una línea entre dos puntos con clipping Cohen-Sutherland. Si queda
-totalmente fuera de pantalla, se ignora (exit 0). Los extremos pueden estar
+totalmente fuera de pantalla, no se dibuja (exit 2). Los extremos pueden estar
 todo lo lejos que se quiera (cualquier entero de 32 bits).
 
 ```bash
@@ -117,8 +132,8 @@ sudo ~/bin/draw_line -100 -100 500 500 0xFF0000  # recortada en la esquina
 ### draw_circle
 
 Dibuja un círculo dado su centro y radio con clipping. El centro puede estar
-fuera de pantalla. Si queda totalmente fuera, se ignora (exit 0). El radio
-debe estar entre 1 y 1048576; fuera de ese rango no dibuja nada (exit 0).
+fuera de pantalla. Si queda totalmente fuera, no se dibuja (exit 2). El radio
+debe estar entre 1 y 1048576; fuera de ese rango no dibuja nada (exit 2).
 
 ```bash
 sudo ~/bin/draw_circle 640 400 200 0x00FFFF   # círculo cian centrado
