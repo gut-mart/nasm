@@ -787,8 +787,8 @@ describían el proyecto.
 
 Sin cambios de comportamiento: la suite sigue en 124 tests.
 
-**Sin verificar:** el cambio de `setup.sh` no se ha ejecutado (instala
-paquetes con sudo); solo se ha comprobado su sintaxis.
+Verificado después en Manjaro: `./setup.sh --vscode` se ejecuta completo
+(ver la entrada siguiente).
 
 **Ubicación:**
 - `lib/io/`, `lib/graph/core/lib_fb_core.asm`, `lib/sys_macros.inc`,
@@ -820,8 +820,11 @@ Tests: el caso entra en `test_command_rejects_error` y
 En la misma sesión se cerraron dos comprobaciones de la limpieza anterior:
 los cinco paquetes que instala `setup.sh` existen con ese nombre en Manjaro
 (`pacman -Si`), y la orden del atajo de `nasm.code-workspace` compila con
-`SRC` en ruta absoluta. Sigue sin ejecutarse `setup.sh` entero (pide sudo) y
-sin probarse el atajo dentro de VS Code. `lib_uint32_string` se conserva
+`SRC` en ruta absoluta. Después se verificaron los dos a mano en Manjaro:
+`./setup.sh --vscode` completo (paquetes, extensiones y Makefiles
+delegadores) y el atajo `multiCommand.ejecutarMonitor` dentro de VS Code,
+que compila y ejecuta desde la ruta del workspace. Los nombres de paquete
+para Debian y Fedora siguen sin probar. `lib_uint32_string` se conserva
 aunque hoy no la use ningún comando: es una librería general documentada.
 
 **Ubicación:**
