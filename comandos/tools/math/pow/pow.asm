@@ -70,8 +70,8 @@ _start:
     mov al, byte [r12]
     cmp al, '-'
     jne .verificar_args
-    mov al, byte [r12 + 1]
-    cmp al, 'h'
+    mov ax, word [r12 + 1]     ; 'h' seguido del NUL: exactamente "-h"
+    cmp ax, 'h'
     je .modo_ayuda
     jmp .verificar_args
 

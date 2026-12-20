@@ -57,8 +57,8 @@ _start:
     mov al, byte [r12]
     cmp al, '-'
     jne .verificar_args
-    mov al, byte [r12 + 1]
-    cmp al, 'h'
+    mov ax, word [r12 + 1]     ; 'h' seguido del NUL: exactamente "-h"
+    cmp ax, 'h'
     je .modo_ayuda
     jmp .verificar_args
 
@@ -94,7 +94,7 @@ _start:
     test r13d, r13d
     jz .fin
     mov rdi, msg_aviso_min
-    call print_string
+    call print_error        ; por stderr: x=$(abs ...) solo captura el número
 
 .fin:
     sys_exit 0

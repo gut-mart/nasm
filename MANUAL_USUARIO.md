@@ -135,6 +135,8 @@ sudo ~/bin/draw_line -100 -100 500 500 0xFF0000  # recortada en la esquina
 Dibuja un círculo dado su centro y radio con clipping. El centro puede estar
 fuera de pantalla. Si queda totalmente fuera, no se dibuja (exit 2). El radio
 debe estar entre 1 y 1048576; fuera de ese rango no dibuja nada (exit 2).
+También sale con 2 si la circunferencia no toca ningún píxel visible, por
+ejemplo un círculo tan grande que rodea la pantalla entera.
 
 ```bash
 sudo ~/bin/draw_circle 640 400 200 0x00FFFF   # círculo cian centrado
@@ -157,6 +159,7 @@ sudo ./bin/screenshot captura /home/isidro     # genera /home/isidro/captura.bmp
 
 Mide cuántos ciclos de CPU tarda en pintarse un rectángulo de pantalla completa.
 Útil para evaluar el rendimiento del hardware. Deja la pantalla en negro.
+No admite argumentos (solo `-h`): con cualquier otro sale con error sin pintar.
 
 Hace una pasada de calentamiento que no se mide y después 16 pasadas medidas.
 `Ticks` es la pasada más rápida, que es el dato fiable y repetible; `Media` es
@@ -186,11 +189,12 @@ no, el comando devuelve error.
 ```bash
 ./bin/abs -42         # → 42
 ./bin/abs 0xFF        # → 255
-./bin/abs -2147483648 # → -2147483648 + aviso de overflow (caso límite)
+./bin/abs -2147483648 # → -2147483648 + aviso de overflow por stderr (caso límite)
 ```
 
 **Dominio:** cualquier int32. **Rango:** 0 a 2147483647, salvo el caso especial
-de INT32_MIN que se devuelve sin cambios con un aviso.
+de INT32_MIN que se devuelve sin cambios con un aviso por la salida de
+errores (exit 0: `x=$(abs ...)` captura solo el número).
 
 ### min / max — menor y mayor de dos valores
 

@@ -18,7 +18,7 @@ extern print_hex
 
 section .data
     ; --- TEXTOS DE AYUDA (-h) ---
-    msg_ayuda_1 db "Uso: lib_fb_core [OPCION]", 10, 0
+    msg_ayuda_1 db "Uso: fb_core [OPCION]", 10, 0
     msg_ayuda_2 db "Descripcion: Motor de hardware grafico. Lee datos y mapea RAM de video.", 10, 10, 0
     msg_ayuda_3 db "Argumentos:", 10, 0
     msg_ayuda_4 db "  (vacio)    Muestra el diagnostico grafico completo (Requiere sudo).", 10, 0
@@ -87,10 +87,10 @@ _start:
     cmp al, '-'         
     jne modo_humano     
     
-    mov al, byte [rdi+1]
-    cmp al, 'h'
+    mov ax, word [rdi + 1]     ; 'h' seguido del NUL: exactamente "-h"
+    cmp ax, 'h'
     je modo_ayuda      
-    cmp al, 'p'
+    cmp ax, 'p'             ; exactamente "-p"
     je modo_parseable  
     
     jmp modo_humano    

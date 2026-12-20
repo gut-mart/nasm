@@ -56,6 +56,7 @@ section .data
     msg_ticks    db "Ticks:      ", 0
     msg_media    db "Media:      ", 0
 
+    msg_error_args db "Error: bench_rect no admite argumentos (solo '-h').", 10, 0
     msg_error_fb db "Error: no se pudo acceder a /dev/fb0. Ejecuta con sudo.", 10, 0
     msg_error_bpp db "Error: profundidad de color no soportada (solo 16, 24 o 32 bpp).", 10, 0
 
@@ -77,15 +78,19 @@ _start:
     mov r12, [rbp + 16]     ; argv[1]
 
     ; --- Comprobar -h ---
+    ; Sin argumentos: medir. Con "-h": ayuda. Cualquier otra cosa es un error:
+    ; antes se ignoraba y `bench_rect --help` pintaba la pantalla de negro.
+    cmp rbx, 1
+    je .iniciar
     cmp rbx, 2
-    jne .iniciar
+    jne .error_args
     mov al, byte [r12]
     cmp al, '-'
-    jne .iniciar
-    mov al, byte [r12 + 1]
-    cmp al, 'h'
+    jne .error_args
+    mov ax, word [r12 + 1]     ; 'h' seguido del NUL: exactamente "-h"
+    cmp ax, 'h'
     je .modo_ayuda
-    ; cualquier otro flag: caer en iniciar
+    jmp .error_args
 
 .iniciar:
     ; --- 1. Detectar capacidades del procesador ---
@@ -220,6 +225,11 @@ _start:
     call lib_draw_rectfast
     add rsp, 8
     ret
+
+.error_args:
+    mov rdi, msg_error_args
+    call print_error
+    sys_exit EXIT_ERROR
 
 .error_bpp:
     mov rdi, msg_error_bpp
