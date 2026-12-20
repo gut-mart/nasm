@@ -692,3 +692,67 @@ Remoto (SSH + gdbserver)», F5 conecta y se detiene en `_start`.
 - `Makefile`, `config.example.mk`, `.vscode/launch.json`
 - `scripts/gdb_tunel/gdb_tunel.py`
 - `tests/run_tests.sh`, `tests/test_gdb_tunel.py`
+
+### Ocho fallos de comportamiento de la revisión del 2026-12-20
+
+**Resuelto:** 2026-12-20
+
+**Descripción:**
+Una revisión completa del proyecto no encontró fallos de memoria nuevos, pero
+sí ocho casos en los que el resultado no era el anunciado:
+
+1. `fb_run.sh` salía siempre con 0: el script terminaba en un `if` y perdía
+   el código de salida del comando (incluido el 2 de «no se dibujó nada»).
+2. `make install`, `install-all` e `install-setup` no validaban el destino:
+   sin `REMOTE_DIR` ni `INSTALL_DIR`, este último valía `/bin`.
+3. `lib_draw_circlecval` devolvía CF=0 siempre que la caja delimitadora
+   tocaba la pantalla, aunque la circunferencia no pintase nada
+   (`draw_circle 640 400 5000` decía «dibujado correctamente»).
+4. `abs -2147483648` escribía su aviso por stdout.
+5. `lib_bmp_write` daba por buena una fila escrita a medias (disco lleno).
+6. `lib_color_pack` dejaba a 0 los canales de más de 8 bits (todo negro en
+   un framebuffer de 10 bits por canal).
+7. `lib_bmp_write` copiaba a 24/32 bpp los bytes 0,1,2 como B,G,R sin mirar
+   los offsets de canal.
+8. `bench_rect` ignoraba los argumentos desconocidos y pintaba la pantalla
+   (`bench_rect --help`); y en todos los comandos bastaba con que el
+   argumento empezase por `-h` (`clamp -hola` mostraba la ayuda).
+
+**Solución aplicada:**
+1. `fb_run.sh` guarda `$?` y termina con `exit "$RC"`.
+2. `INSTALL_DIR` solo toma su valor por defecto si hay `REMOTE_DIR`, y los
+   tres objetivos se niegan a continuar si queda vacío.
+3. `lib_draw_circlefast` devuelve en EAX si pintó algún píxel y el `cval`
+   lo traduce a CF (cambio de contrato del `fast`: antes no devolvía nada).
+4. El aviso usa `print_error`. El código de salida sigue siendo 0, como
+   documenta el manual.
+5. Tras cada fila se exige que `write` devuelva todos los bytes pedidos.
+6. Los canales de 9 a 16 bits se amplían replicando los bits altos.
+7. El byte de cada canal se calcula como `offset / 8`.
+8. `bench_rect` sale con error ante cualquier argumento que no sea `-h`;
+   los 14 comandos comparan `-h` (y `fb_core` también `-p`) incluido el NUL.
+
+Tests: nueva función `test_command_output` (salida exacta de los comandos de
+`tools/math`, que la suite no comprobaba), casos de `-h` estricto, de
+`bench_rect`, de `fb_run.sh` y de `make install`; 4 casos nuevos en
+`draw_bpp` (47) y 1 en `fb_bmp` (20). Suite: 124 tests en la máquina de
+desarrollo. Los casos nuevos fallan contra el código anterior, salvo los dos
+de `bench_rect`, que sin `/dev/fb0` ya salían con error por otro motivo.
+
+Verificado en el Tecra M10 (2026-12-20, 1280×800 a 32 bpp): el círculo
+envolvente y el de la esquina de la caja salen con 2 y uno normal con 0;
+`bench_rect --help` y `clamp -hola` salen con 1 sin pintar; `fb_run.sh`
+devuelve 2 y 0 según el comando; `abs -2147483648` deja solo el número en
+stdout; y una captura tras pintar `0xFF8040` contiene los bytes `40 80 ff`
+(el orden de canales habitual no ha cambiado).
+
+**Sin verificar en hardware:** los puntos 6 y 7 solo están probados con una
+`ScreenInfo` falsa (no hay equipo con canales de 10 bits ni con el rojo en el
+byte 0), y el 5 no tiene test (haría falta provocar una escritura corta).
+
+**Ubicación:**
+- `scripts/fb_run/fb_run.sh`, `Makefile`
+- `lib/graph/draw/circle/`, `lib/graph/color/lib_color_pack.asm`,
+  `lib/graph/bmp/lib_bmp_write.asm`
+- `comandos/` (todos los comandos), `comandos/tests/draw_bpp/`,
+  `comandos/tests/fb_bmp/`, `tests/run_tests.sh`

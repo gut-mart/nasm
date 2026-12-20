@@ -367,6 +367,40 @@ test_command_exit_code() {
     rm -f "$ERR_FILE"
 }
 # ==============================================================================
+# FUNCIÓN: test_command_output
+# Verifica la salida estándar EXACTA y el código de salida de un comando que
+# debe funcionar. Sin esto la suite solo comprobaba la ayuda y los errores:
+# un fallo como `div -7 2` → 4294967293 pasaba sin que nada lo detectase.
+# USO: test_command_output <stdout esperado> <exit esperado> <comando> [args...]
+# ==============================================================================
+test_command_output() {
+    local EXPECTED_OUT="$1"
+    local EXPECTED_CODE="$2"
+    local CMD_NAME="$3"
+    shift 3
+    local ARGS=("$@")
+    local DESC="$CMD_NAME ${ARGS[*]} → '$EXPECTED_OUT' (exit $EXPECTED_CODE)"
+    local BIN="$PROJECT_ROOT/bin/$CMD_NAME"
+
+    if [ ! -x "$BIN" ]; then
+        assert_fail "$DESC" "binario no existe"
+        return
+    fi
+
+    local OUT EXIT_CODE
+    OUT="$("$BIN" "${ARGS[@]}" 2> /dev/null)"
+    EXIT_CODE=$?
+
+    if [ $EXIT_CODE -ne "$EXPECTED_CODE" ]; then
+        assert_fail "$DESC" "código de salida $EXIT_CODE"
+    elif [ "$OUT" != "$EXPECTED_OUT" ]; then
+        assert_fail "$DESC" "stdout: '$OUT'"
+    else
+        assert_pass "$DESC"
+    fi
+}
+
+# ==============================================================================
 # FUNCIÓN: test_error_to_stderr
 # Verifica que, ante un error, el comando no escribe nada en la salida
 # estándar y deja el mensaje en la salida de errores (además de exit != 0).
@@ -526,6 +560,30 @@ test_command_rejects_error "abs" "5000000000"          # no cabe en 32 bits
 test_command_rejects_error "abs" "0o77777777777"       # octal > 32 bits
 test_command_rejects_error "abs" "-2147483649"         # magnitud > |INT32_MIN|
 
+# -h debe ser exactamente "-h": antes bastaba con que empezase así
+test_command_rejects_garbage "clamp" "-hola"
+test_command_rejects_garbage "draw_rect" "-h5"
+# bench_rect no admite argumentos: antes los ignoraba y pintaba la pantalla
+test_error_to_stderr "bench_rect" "--help"
+test_error_to_stderr "bench_rect" "1" "2"
+
+# --- Sección 5a: Resultados correctos (stdout exacto) ---
+section "Resultados de los comandos"
+
+test_command_output "5"            0 "abs"   "-5"
+test_command_output "1"            0 "abs"   "0xFFFFFFFF"
+test_command_output "3"            0 "min"   "3" "7"
+test_command_output "-1"           0 "min"   "3" "0xFFFFFFFF"
+test_command_output "7"            0 "max"   "3" "7"
+test_command_output "10"           0 "clamp" "15" "0" "10"
+test_command_output "200"          0 "clamp" "200" "0" "0xFF"
+test_command_output "-3"           0 "div"   "-7" "2"
+test_command_output "-1"           0 "mod"   "-7" "2"
+test_command_output "1024"         0 "pow"   "2" "10"
+test_command_output "-2147483648"  0 "pow"   "-2" "31"
+# abs(INT32_MIN): el número por stdout, el aviso por stderr (no en stdout)
+test_command_output "-2147483648"  0 "abs"   "-2147483648"
+
 # --- Sección 5b: Terminal y códigos de salida ---
 section "Terminal y códigos de salida"
 
@@ -558,6 +616,20 @@ test_command_exit_code 2 "draw_line"   "-10" "-10" "-5" "-5" "0xFFFFFF" # fuera
 test_command_exit_code 2 "draw_circle" "0" "0" "0" "0xFFFFFF"          # radio 0
 test_command_exit_code 2 "draw_circle" "-500" "-500" "10" "0xFFFFFF"   # fuera
 
+# fb_run.sh devuelve el código de salida del comando que envuelve
+# (antes salía siempre con 0). El cursor se oculta en /dev/tty; si no hay
+# terminal, los mensajes de ese paso se descartan.
+for CODIGO in 0 2; do
+    bash "$PROJECT_ROOT/scripts/fb_run/fb_run.sh" sh -c "exit $CODIGO" \
+        < /dev/null > /dev/null 2>&1
+    OBTENIDO=$?
+    if [ $OBTENIDO -eq $CODIGO ]; then
+        assert_pass "fb_run.sh conserva el código de salida $CODIGO"
+    else
+        assert_fail "fb_run.sh conserva el código de salida $CODIGO" "devolvió $OBTENIDO"
+    fi
+done
+
 # --- Sección 6: Tests unitarios de librerías ---
 section "Tests unitarios de librerías"
 
@@ -589,6 +661,19 @@ if command -v python3 > /dev/null 2>&1; then
     fi
 else
     assert_skip "gdb_tunel: puente de depuración solo en 127.0.0.1" "requiere python3"
+fi
+
+# make install sin directorio de instalación debe negarse ANTES de copiar
+# nada (antes INSTALL_DIR quedaba en /bin). El destino no existe: si la
+# comprobación fallase, scp tampoco llegaría a ningún equipo.
+SALIDA_INSTALL="$(cd "$PROJECT_ROOT" && make install \
+    SRC=comandos/tools/math/abs/abs.asm \
+    PC_DESTINO=equipo-de-prueba.invalid REMOTE_DIR= INSTALL_DIR= 2>&1)"
+if [ $? -ne 0 ] && echo "$SALIDA_INSTALL" | grep -q "INSTALL_DIR no está definido"; then
+    assert_pass "make install sin INSTALL_DIR: se niega a instalar"
+else
+    assert_fail "make install sin INSTALL_DIR: se niega a instalar" \
+        "no se detuvo con el error esperado"
 fi
 
 test_make_target "help"

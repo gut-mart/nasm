@@ -229,8 +229,9 @@ make help                # Muestra esta ayuda
 ## Tests
 
 La suite de tests (`make test`) no requiere framebuffer ni sudo. Compila todos
-los comandos, verifica que responden a `-h` y rechazan argumentos inválidos, y
-ejecuta los tests unitarios de las librerías. También comprueba que los errores
+los comandos, verifica que responden a `-h` y rechazan argumentos inválidos,
+comprueba la salida exacta de los comandos de `tools/math` y ejecuta los tests
+unitarios de las librerías. También comprueba que los errores
 salen por stderr, que Ctrl-C restaura el terminal (necesita `python3`) y, donde
 hay `/dev/fb0`, el código de salida 2 de los comandos de dibujo (en el resto de
 máquinas esos casos aparecen como `SKIP`).
@@ -240,12 +241,12 @@ make test              # Suite completa
 ./bin/math_int32       # Solo tests de lib/math/int32 (54 casos: fast + cval)
 ./bin/string_int32     # Solo tests de lib/cnv/string_int32 (26 casos: fast + cval)
 ./bin/draw_bpp         # Solo tests de dibujado y color_pack por bpp 16/24/32
-                       # (43 casos, framebuffer falso en memoria), contrato CF,
+                       # (47 casos, framebuffer falso en memoria), contrato CF,
                        # tamaños no válidos de rectcval, coordenadas enormes
                        # en linecval y límite de radio de circlecval
 ./bin/fb_bmp           # Solo tests de lib_bmp_write (fila de 4000 px) y del
                        # control de errores de fb_map y de las
-                       # profundidades soportadas (19 casos)
+                       # profundidades soportadas (20 casos)
 ```
 
 ### Verificación en hardware real
