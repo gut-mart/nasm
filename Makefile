@@ -44,7 +44,20 @@ LIB_DEPS = $(LIB_OBJS:.o=.d)
 
 # Directorio de instalación remoto (~/bin del usuario remoto)
 # Se puede sobreescribir en config.local.mk: INSTALL_DIR = /otra/ruta
+# Sin REMOTE_DIR no hay valor por defecto: `$(REMOTE_DIR)/bin` sería `/bin`.
+ifneq ($(strip $(REMOTE_DIR)),)
 INSTALL_DIR ?= $(REMOTE_DIR)/bin
+endif
+
+# Comprobación común de install, install-all e install-setup: sin directorio
+# de instalación no se copia nada (antes se instalaba en /bin del remoto).
+define COMPROBAR_INSTALL_DIR
+	@if [ -z "$(strip $(INSTALL_DIR))" ]; then \
+		echo "❌ Error: INSTALL_DIR no está definido (ni REMOTE_DIR para deducirlo)."; \
+		echo "   Defínelo en config.local.mk o en la misma línea de make."; \
+		exit 1; \
+	fi
+endef
 
 # Lista completa de comandos para make install-all
 # Añadir aquí cada nuevo comando que deba instalarse en el Tecra.
@@ -173,7 +186,7 @@ deploy-stop:
 	@echo "✅ Sesión de depuración cancelada en $(PC_DESTINO)."
 
 # Instala un comando concreto en ~/bin del equipo remoto.
-# Requiere config.local.mk con PC_DESTINO y REMOTE_DIR definidos.
+# Requiere config.local.mk con PC_DESTINO e INSTALL_DIR (o REMOTE_DIR) definidos.
 # Uso: make install SRC=comandos/tools/math/abs/abs.asm
 install: $(EXEC)
 	@if [ -z "$(PC_DESTINO)" ] || [ "$(PC_DESTINO)" = "mi_equipo_remoto" ]; then \
@@ -181,6 +194,7 @@ install: $(EXEC)
 		echo "   Copia config.example.mk a config.local.mk y rellena tus datos."; \
 		exit 1; \
 	fi
+	$(COMPROBAR_INSTALL_DIR)
 	@echo "--- 📦 INSTALANDO EN $(PC_DESTINO):$(INSTALL_DIR) ---"
 	@ssh $(PC_DESTINO) "mkdir -p $(INSTALL_DIR)"
 	@scp $(EXEC) $(PC_DESTINO):$(INSTALL_DIR)/$(BASENAME)
@@ -201,6 +215,7 @@ install-all:
 		echo "   Copia config.example.mk a config.local.mk y rellena tus datos."; \
 		exit 1; \
 	fi
+	$(COMPROBAR_INSTALL_DIR)
 	@echo "=== 📦 INSTALANDO TODOS LOS COMANDOS EN $(PC_DESTINO):$(INSTALL_DIR) ==="
 	@echo ""
 	@$(MAKE) clean-all
@@ -228,6 +243,7 @@ install-setup:
 		echo "❌ Error: PC_DESTINO no está configurado."; \
 		exit 1; \
 	fi
+	$(COMPROBAR_INSTALL_DIR)
 	@echo "--- ⚙️  CONFIGURANDO ~/bin EN $(PC_DESTINO) ---"
 	@ssh $(PC_DESTINO) "mkdir -p $(INSTALL_DIR)"
 	@ssh $(PC_DESTINO) " \
