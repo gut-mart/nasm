@@ -313,15 +313,6 @@ string_length: RDI=cadena → RAX=longitud.
 int32 con signo, extiende el signo antes: `movsxd rdi, eax` (no `mov edi, eax`).
 Ver `NORMAS_LIBRERIAS.md` sección 5.
 
-### lib_file
-
-```
-file_open:  RDI=ruta, RSI=flags, RDX=modo → RAX=fd o error negativo.
-file_read:  RDI=fd, RSI=buffer, RDX=bytes → RAX=leídos.
-file_write: RDI=fd, RSI=buffer, RDX=bytes → RAX=escritos.
-file_close: RDI=fd → RAX=0 o error.
-```
-
 ### lib_console
 
 ```

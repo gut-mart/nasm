@@ -9,9 +9,9 @@
 ;            CF  = 0  resultado fiable
 ;            CF  = 1  INT32_MIN detectado — resultado es INT32_MIN (overflow conocido)
 ;
-; NOTA: lib_math_abs_int32fast usa instrucciones que NO alteran CF de forma
-;       relevante, pero por seguridad de contrato hacemos clc explícito tras
-;       volver del motor en lugar de confiar en un tail-call. Función leaf.
+; NOTA: lib_math_abs_int32fast usa `neg`, que altera CF. Por eso NO se puede
+;       hacer tail-call con clc previo: se usa call + clc + ret para controlar
+;       el CF final (NORMAS sección 7).
 ; ==============================================================================
 
 %include "lib/math/int32/lib_math_int32.inc"

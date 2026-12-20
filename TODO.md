@@ -756,3 +756,44 @@ byte 0), y el 5 no tiene test (haría falta provocar una escritura corta).
   `lib/graph/bmp/lib_bmp_write.asm`
 - `comandos/` (todos los comandos), `comandos/tests/draw_bpp/`,
   `comandos/tests/fb_bmp/`, `tests/run_tests.sh`
+
+### Limpieza tras la revisión del 2026-12-20
+
+**Resuelto:** 2026-12-20
+
+**Descripción:**
+La revisión dejó anotado código sin ningún uso y comentarios que ya no
+describían el proyecto.
+
+**Solución aplicada:**
+- Eliminado el código sin uso: `lib/io/lib_file.asm` (envoltorios de syscall
+  que nadie llamaba), `get_screen_size/rows/cols` de `lib_fb_core`, las macros
+  `sys_write` y `sys_lseek`, la constante `TIOCGWINSZ` y el `extern
+  lib_uint32_string` (con su buffer) de `bench_rect`. Se recuperan del
+  historial de git si vuelven a hacer falta.
+- Las cabeceras de los `fast` de abs, min, max, clamp, div y mod decían
+  «CF = no modificado»; usan `neg`, `cmp` o `idiv`, que sí lo alteran (la
+  trampa del fallo del 2026-06-03). Corregidas, igual que la nota de
+  `lib_math_abs_int32cval`.
+- `lib_rdtsc_init` comparaba la hoja máxima de CPUID con `jl` (con signo);
+  ahora usa `jb`. Sin efecto en ningún x86-64.
+- `nasm.code-workspace` llevaba una ruta personal absoluta; usa
+  `${workspaceFolder}`.
+- `empaquetar.sh` incluye también los `.py`.
+- `setup.sh` instala `binutils` (ld, ar) y `python3` en lugar de `gcc`, que
+  el proyecto no usa.
+- Comentarios al día en `.gitignore` (ya no existe `NASM_REMOTE_HOST`) y en
+  la cabecera de `tests/run_tests.sh`.
+
+Sin cambios de comportamiento: la suite sigue en 124 tests.
+
+**Sin verificar:** el cambio de `setup.sh` no se ha ejecutado (instala
+paquetes con sudo); solo se ha comprobado su sintaxis.
+
+**Ubicación:**
+- `lib/io/`, `lib/graph/core/lib_fb_core.asm`, `lib/sys_macros.inc`,
+  `lib/constants.inc`, `lib/math/int32/`, `lib/chrono/lib_rdtsc.asm`
+- `comandos/chrono/bench_rect/bench_rect.asm`
+- `nasm.code-workspace`, `empaquetar.sh`, `setup.sh`, `.gitignore`,
+  `tests/run_tests.sh`
+- `MANUAL_PROGRAMADOR.md`, `NORMAS_LIBRERIAS.md`

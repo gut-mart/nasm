@@ -46,7 +46,7 @@ lib_rdtsc_init:
     mov eax, 0x80000000
     cpuid
     cmp eax, 0x80000001
-    jl .fin
+    jb .fin                 ; sin signo: los números de hoja no son enteros con signo
 
     mov eax, 0x80000001
     cpuid

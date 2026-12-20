@@ -8,7 +8,8 @@
 ;   Entrada: EDI = dividendo (int32)
 ;            ESI = divisor   (int32, se asume != 0)
 ;   Salida:  EAX = resto (signo del dividendo, igual que C)
-;            CF  = no modificado
+;            CF  = alterado por `idiv` (lo deja indefinido): no es un indicador de error.
+;                  La capa cval delega con call + clc + ret (NORMAS sec. 7).
 ;
 ; NOTA: Función leaf en cuanto a llamadas. idiv deja el resto en EDX; lo
 ;       movemos a EAX para seguir la convención de retorno del proyecto.

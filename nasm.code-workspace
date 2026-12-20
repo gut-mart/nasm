@@ -57,7 +57,7 @@
                     {
                         "command": "workbench.action.terminal.sendSequence",
                         "args": {
-                            "text": "clear && echo '📺 MONITOR DE RESULTADOS' && echo '------------------------' && make -C /home/isidro/Datos/nasm SRC='${file}' && sudo ./${fileBasenameNoExtension}\u000D"
+                            "text": "clear && echo '📺 MONITOR DE RESULTADOS' && echo '------------------------' && make -C '${workspaceFolder}' SRC='${file}' && sudo ./${fileBasenameNoExtension}\u000D"
                         }
                     },
                     "workbench.action.focusActiveEditorGroup"

@@ -32,9 +32,6 @@
 %define O_WRONLY    1       ; Solo escritura
 %define O_RDWR      2       ; Lectura y escritura
 
-; --- Constantes IOCTL (Terminal y Dispositivos) ---
-%define TIOCGWINSZ  0x5413  ; Obtener tamaño de ventana de terminal
-
 ; =================================================================
 ; --- CONSTANTES: MAPEO DE MEMORIA ---
 ; =================================================================

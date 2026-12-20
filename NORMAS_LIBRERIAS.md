@@ -530,5 +530,4 @@ opción B (`call fast` + `clc` + `ret`).
 | Archivo | Nota |
 |---|---|
 | `lib_print.asm` | Sin capa: I/O básica |
-| `lib_file.asm` | Sin capa: wrappers de syscall |
 | `lib_console.asm` | Sin capa: control de terminal |

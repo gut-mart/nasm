@@ -8,18 +8,6 @@
 %define SYS_MACROS_INC
 
 ; ------------------------------------------------------------------------------
-; MACRO: sys_write
-; Uso:   sys_write <fd>, <buffer>, <tamaño>
-; ------------------------------------------------------------------------------
-%macro sys_write 3
-    mov rdx, %3     ; Parámetro 3: Tamaño
-    mov rsi, %2     ; Parámetro 2: Puntero al buffer
-    mov rdi, %1     ; Parámetro 1: File Descriptor (Ej. 1 para STDOUT)
-    mov rax, 1      ; Syscall: sys_write
-    syscall
-%endmacro
-
-; ------------------------------------------------------------------------------
 ; MACRO: sys_read
 ; Uso:   sys_read <fd>, <buffer>, <tamaño>
 ; ------------------------------------------------------------------------------
@@ -50,18 +38,6 @@
 %macro sys_close 1
     mov rdi, %1     ; File Descriptor a cerrar
     mov rax, 3      ; Syscall: sys_close
-    syscall
-%endmacro
-
-; ------------------------------------------------------------------------------
-; MACRO: sys_lseek
-; Uso:   sys_lseek <fd>, <offset>, <origen>
-; ------------------------------------------------------------------------------
-%macro sys_lseek 3
-    mov rdx, %3     ; Origen (0 = SEEK_SET)
-    mov rsi, %2     ; Offset en bytes
-    mov rdi, %1     ; File Descriptor
-    mov rax, 8      ; Syscall: sys_lseek
     syscall
 %endmacro
 

@@ -16,9 +16,9 @@ dist/
 
 # --- VS Code: solo archivos personales del desarrollador ---
 # settings.json, launch.json, tasks.json y extensions.json se versionan.
-# launch.json no contiene datos personales (la IP remota se lee de la
-# variable de entorno NASM_REMOTE_HOST). Solo se ignora la carpeta de
-# historial de cambios local.
+# launch.json no contiene datos personales (la depuración remota se conecta
+# a localhost; el equipo remoto se define en config.local.mk). Solo se ignora
+# la carpeta de historial de cambios local.
 .vscode/.history/
 
 # --- IDE y editores ---

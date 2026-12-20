@@ -8,7 +8,7 @@
 # VS Code) se activa con flags explícitos.
 #
 # MODOS DE USO:
-#   ./setup.sh             Solo dependencias mínimas (nasm, make, gdb, gcc)
+#   ./setup.sh             Solo dependencias mínimas (nasm, make, binutils, gdb, python3)
 #   ./setup.sh --watcher   + inotify-tools + servicio systemd como --user
 #   ./setup.sh --vscode    + extensiones recomendadas de VS Code
 #   ./setup.sh --all       Todo lo anterior
@@ -205,7 +205,7 @@ mostrar_resumen_y_confirmar() {
     echo "================================================================"
     echo ""
     echo " Dependencias mínimas (siempre):"
-    echo "   - nasm, make, gdb, gcc"
+    echo "   - nasm, make, binutils (ld, ar), gdb, python3"
     echo ""
 
     if [ $INSTALL_WATCHER -eq 1 ]; then
@@ -274,7 +274,14 @@ instalar_paquetes() {
 # ==============================================================================
 instalar_dependencias_minimas() {
     log_info "Instalando dependencias mínimas..."
-    instalar_paquetes nasm make gdb gcc
+    # binutils aporta ld y ar (el proyecto no usa gcc). python3 lo necesitan
+    # `make deploy` (puente de depuración) y dos tests de la suite; en Arch el
+    # paquete se llama `python`.
+    local PYTHON_PKG="python3"
+    if [ "$DISTRO_FAMILY" = "pacman" ]; then
+        PYTHON_PKG="python"
+    fi
+    instalar_paquetes nasm make binutils gdb "$PYTHON_PKG"
     log_ok "Dependencias mínimas instaladas."
 }
 

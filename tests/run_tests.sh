@@ -1,19 +1,20 @@
 #!/bin/bash
 # ==============================================================================
 # RUTA: ./tests/run_tests.sh
-# DESCRIPCIÓN: Suite de tests smoke del proyecto NASM.
+# DESCRIPCIÓN: Suite de tests del proyecto NASM.
 #
 # Verifica que la estructura básica del proyecto está intacta, que los
-# comandos compilan correctamente y que responden razonablemente a
-# argumentos de línea de comandos (ayuda, errores, etc.).
+# comandos compilan, que responden bien a la línea de comandos (ayuda,
+# errores, resultados exactos) y ejecuta los tests unitarios de las librerías.
 #
-# IMPORTANTE: Estos tests NO requieren acceso al framebuffer (/dev/fb0)
-# ni privilegios de sudo. Por eso se pueden ejecutar en cualquier máquina
-# con NASM y GCC instalados, incluso en entornos de integración continua
-# sin entorno gráfico.
+# IMPORTANTE: la suite NO necesita framebuffer (/dev/fb0) ni sudo. Se puede
+# ejecutar en cualquier máquina con nasm, make y binutils (ld, ar), incluso
+# en integración continua sin entorno gráfico. Los casos que necesitan
+# python3 o /dev/fb0 se anotan como SKIP donde no están disponibles; con
+# /dev/fb0 accesible solo se ejecutan casos que no pintan nada.
 #
-# Las pruebas reales sobre el framebuffer (dibujado de píxeles, color,
-# clipping) deben hacerse manualmente en hardware con /dev/fb0 accesible.
+# La comprobación visual del dibujado (píxeles, color, clipping) se hace a
+# mano en hardware con /dev/fb0 accesible.
 #
 # USO:
 #   ./tests/run_tests.sh           Ejecuta todos los tests

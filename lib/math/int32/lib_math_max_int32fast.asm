@@ -7,7 +7,8 @@
 ;   Entrada: EDI = a (int32)
 ;            ESI = b (int32)
 ;   Salida:  EAX = max(a, b)
-;            CF  = no modificado
+;            CF  = alterado por `cmp`: no es un indicador de error.
+;                  La capa cval delega con call + clc + ret (NORMAS sec. 7).
 ;
 ; NOTA: Función leaf. Sin acceso a memoria ni llamadas externas.
 ;       No modifica registros callee-saved.

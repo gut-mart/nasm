@@ -32,7 +32,6 @@ extern lib_draw_rectfast
 extern lib_rdtsc_init, lib_rdtsc_start, lib_rdtsc_stop, lib_rdtsc_method
 extern print_error
 extern print_string, print_int, print_nl
-extern lib_uint32_string
 
 section .data
     msg_ayuda_1  db "Uso: bench_rect [-h]", 10, 0
@@ -65,7 +64,6 @@ section .data
 
 section .bss
     datos_fb  resb ScreenInfo_size
-    buf_num   resb 32           ; buffer para lib_uint32_string (ticks en decimal)
 
 section .text
     global _start

@@ -42,7 +42,6 @@ default rel
 %define MAX_ERRNO_NEG -4095
 
 section .bss
-    terminal_winsize resw 4
     fb_var_info      resb 160   
     fb_fix_info      resb 100   
 
@@ -50,31 +49,9 @@ section .data
     fb_path db "/dev/fb0", 0    
 
 section .text
-    global get_screen_size
-    global get_screen_rows
-    global get_screen_cols
     global fb_core
     global fb_map
     global fb_check_bpp
-
-; --- FUNCIONES DE TERMINAL ---
-get_screen_size:
-    mov rax, SYS_IOCTL
-    mov rdi, STDOUT             
-    mov rsi, TIOCGWINSZ         
-    mov rdx, terminal_winsize   
-    syscall
-    ret
-
-get_screen_rows:
-    xor rax, rax
-    mov ax, word [terminal_winsize]     
-    ret
-
-get_screen_cols:
-    xor rax, rax
-    mov ax, word [terminal_winsize + 2] 
-    ret
 
 ; --- FUNCIONES DE FRAMEBUFFER ---
 fb_core:

@@ -6,7 +6,8 @@
 ; CONTRATO:
 ;   Entrada: EDI = valor (int32)
 ;   Salida:  EAX = |valor| (int32)
-;            CF  = no modificado
+;            CF  = alterado por `neg`: no es un indicador de error.
+;                  La capa cval delega con call + clc + ret (NORMAS sec. 7).
 ;
 ; CASO ESPECIAL:
 ;   abs(INT32_MIN) = INT32_MIN — overflow inherente al complemento a dos.

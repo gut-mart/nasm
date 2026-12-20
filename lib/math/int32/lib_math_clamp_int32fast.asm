@@ -8,7 +8,8 @@
 ;            ESI = lo  (int32) — límite inferior (inclusive), se asume lo <= hi
 ;            EDX = hi  (int32) — límite superior (inclusive)
 ;   Salida:  EAX = valor clampeado (int32)
-;            CF  = no modificado
+;            CF  = alterado por `cmp`: no es un indicador de error.
+;                  La capa cval delega con call + clc + ret (NORMAS sec. 7).
 ;
 ; NOTA: Función leaf. Sin acceso a memoria ni llamadas externas.
 ;       No modifica registros callee-saved.
