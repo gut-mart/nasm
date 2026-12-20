@@ -4,6 +4,7 @@
 # DESCRIPCIÓN: Oculta el cursor del terminal antes de ejecutar un comando de
 #              framebuffer y lo restaura al terminar, independientemente de si
 #              el comando tuvo éxito, falló o fue interrumpido.
+#              Sale con el mismo código de salida que el comando.
 #
 #              Detecta el TTY activo en la consola física (/sys/class/tty/tty0/active)
 #              para funcionar correctamente tanto en local como vía SSH.
@@ -41,7 +42,13 @@ printf '\033[?25l' > "$TTY_OUT"
 trap "printf '\033[?25h' > \"$TTY_OUT\"" EXIT INT TERM
 
 "$@"
+RC=$?
 
 if [ "$ESPERA" = "1" ]; then
     read -n1 -s -r
 fi
+
+# Devolver el código de salida del comando (antes se perdía: el script
+# terminaba en el `if` y salía siempre con 0, ocultando p. ej. el exit 2 de
+# «no se dibujó nada»).
+exit "$RC"

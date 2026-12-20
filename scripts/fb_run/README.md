@@ -18,6 +18,9 @@ sudo ./scripts/fb_run/fb_run [--espera] <comando> [argumentos...]
 |--------|-------------|
 | `--espera` | Pausa tras el comando hasta que se pulse una tecla. Útil para comandos de dibujo rápidos donde el resultado desaparecería antes de poder verse. |
 
+El script sale con el mismo código de salida que el comando (por ejemplo, el 2
+de los comandos de dibujo cuando no pintan nada), también con `--espera`.
+
 ## Ejemplos
 
 ```bash
