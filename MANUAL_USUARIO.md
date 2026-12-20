@@ -51,8 +51,7 @@ máximo:  +2147483647   (INT32_MAX)
 El rango **no es simétrico**: hay un número negativo más que positivos. Esta
 asimetría del complemento a dos es la causa de varios casos límite:
 
-- `abs(-2147483648)` no puede dar +2147483648 (no existe en int32). Devuelve
-  el propio -2147483648 y avisa.
+- `abs(-2147483648)` daría +2147483648, que no existe en int32. Es error.
 - `div(-2147483648, -1)` daría +2147483648, que no cabe. Es error.
 - `pow(2, 31)` = 2147483648, que se pasa del máximo por 1. Es error.
 
@@ -189,12 +188,14 @@ no, el comando devuelve error.
 ```bash
 ./bin/abs -42         # → 42
 ./bin/abs 0xFF        # → 255
-./bin/abs -2147483648 # → -2147483648 + aviso de overflow por stderr (caso límite)
+./bin/abs -2147483648 # → error: el resultado no cabe en int32 (exit 1)
 ```
 
-**Dominio:** cualquier int32. **Rango:** 0 a 2147483647, salvo el caso especial
-de INT32_MIN que se devuelve sin cambios con un aviso por la salida de
-errores (exit 0: `x=$(abs ...)` captura solo el número).
+**Dominio:** cualquier int32 salvo -2147483648. **Rango:** 0 a 2147483647.
+
+**Caso de error:** `abs -2147483648` sale con 1 y un mensaje por stderr, sin
+imprimir ningún número: su valor absoluto no cabe en int32 (igual que el
+overflow de `div` y `pow`).
 
 ### min / max — menor y mayor de dos valores
 

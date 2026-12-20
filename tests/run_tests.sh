@@ -553,6 +553,7 @@ test_command_rejects_error "div"   "5" "0"             # division por cero
 test_command_rejects_error "mod"   "5" "0"             # division por cero
 test_command_rejects_error "pow"   "7" "-2"            # exp negativo
 test_command_rejects_error "pow"   "2" "31"            # overflow
+test_command_rejects_error "abs"   "-2147483648"       # |INT32_MIN| no cabe
 
 # parser — valores que no caben en el rango (validación por valor)
 test_command_rejects_error "abs" "2147483648"          # decimal > INT32_MAX
@@ -582,8 +583,7 @@ test_command_output "-3"           0 "div"   "-7" "2"
 test_command_output "-1"           0 "mod"   "-7" "2"
 test_command_output "1024"         0 "pow"   "2" "10"
 test_command_output "-2147483648"  0 "pow"   "-2" "31"
-# abs(INT32_MIN): el número por stdout, el aviso por stderr (no en stdout)
-test_command_output "-2147483648"  0 "abs"   "-2147483648"
+test_command_output "2147483647"   0 "abs"   "-2147483647"
 
 # --- Sección 5b: Terminal y códigos de salida ---
 section "Terminal y códigos de salida"
@@ -602,6 +602,7 @@ test_error_to_stderr "draw_circle" "1" "2" "basura" "4"
 test_error_to_stderr "screenshot"
 test_error_to_stderr "abs"
 test_error_to_stderr "abs"   "basura"
+test_error_to_stderr "abs"   "-2147483648"
 test_error_to_stderr "min"   "basura1" "basura2"
 test_error_to_stderr "max"   "basura1" "basura2"
 test_error_to_stderr "clamp" "5" "10" "0"

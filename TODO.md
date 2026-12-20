@@ -797,3 +797,33 @@ paquetes con sudo); solo se ha comprobado su sintaxis.
 - `nasm.code-workspace`, `empaquetar.sh`, `setup.sh`, `.gitignore`,
   `tests/run_tests.sh`
 - `MANUAL_PROGRAMADOR.md`, `NORMAS_LIBRERIAS.md`
+
+### `abs -2147483648` pasa a ser un error
+
+**Resuelto:** 2026-12-20
+
+**Descripción:**
+`abs` era el único comando que, cuando el resultado no cabía en int32,
+imprimía un valor (el propio INT32_MIN), añadía un aviso y salía con 0.
+`div` y `pow` tratan su overflow como error. Contradecía la regla del
+proyecto de señalar lo que no es representable en vez de inventar un valor.
+
+**Solución aplicada:**
+Con CF=1 de `lib_math_abs_int32cval`, el comando escribe el error por stderr,
+no imprime ningún número y sale con 1. Cambia el comportamiento documentado
+antes (exit 0 con aviso). La librería no cambia: el `cval` ya devolvía CF=1.
+
+Tests: el caso entra en `test_command_rejects_error` y
+`test_error_to_stderr`, y se añade `abs -2147483647` → `2147483647` como
+último valor válido. Suite: 126 tests en la máquina de desarrollo.
+
+En la misma sesión se cerraron dos comprobaciones de la limpieza anterior:
+los cinco paquetes que instala `setup.sh` existen con ese nombre en Manjaro
+(`pacman -Si`), y la orden del atajo de `nasm.code-workspace` compila con
+`SRC` en ruta absoluta. Sigue sin ejecutarse `setup.sh` entero (pide sudo) y
+sin probarse el atajo dentro de VS Code. `lib_uint32_string` se conserva
+aunque hoy no la use ningún comando: es una librería general documentada.
+
+**Ubicación:**
+- `comandos/tools/math/abs/abs.asm`
+- `tests/run_tests.sh`, `MANUAL_USUARIO.md`

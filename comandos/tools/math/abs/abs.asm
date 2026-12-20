@@ -39,7 +39,7 @@ section .data
 
     msg_error_args   db "Error: numero de argumentos incorrecto. Usa '-h'.", 10, 0
     msg_error_numero db "Error: argumento no es un numero valido.", 10, 0
-    msg_aviso_min    db "Aviso: abs(INT32_MIN) = INT32_MIN (overflow inherente al complemento a dos).", 10, 0
+    msg_error_min    db "Error: abs(-2147483648) no cabe en int32 (overflow).", 10, 0
 
 section .text
     global _start
@@ -75,28 +75,15 @@ _start:
     mov edi, eax
     call lib_math_abs_int32cval
 
-    ; --- Capturar el CF AHORA, antes de cualquier call que lo destruya ---
-    ; print_int y print_nl modifican las flags, así que guardamos el estado
-    ; de overflow en R13 (callee-saved) antes de imprimir.
-    mov r13d, 0
-    jnc .guardar_resultado
-    mov r13d, 1             ; R13D = 1 si hubo overflow (INT32_MIN)
-
-.guardar_resultado:
-    mov r14d, eax          ; R14D = resultado (callee-saved, sobrevive a los call)
+    ; CF=1: abs(INT32_MIN) valdría +2147483648, que no cabe en int32. Es un
+    ; error, igual que el overflow de div y pow: no se imprime ningún número.
+    ; (Antes se imprimía el propio INT32_MIN con un aviso y se salía con 0.)
+    jc .error_overflow
 
     ; --- Imprimir resultado ---
-    movsxd rdi, r14d
+    movsxd rdi, eax
     call print_int
     call print_nl
-
-    ; --- Si hubo overflow, imprimir el aviso ---
-    test r13d, r13d
-    jz .fin
-    mov rdi, msg_aviso_min
-    call print_error        ; por stderr: x=$(abs ...) solo captura el número
-
-.fin:
     sys_exit 0
 
 .modo_ayuda:
@@ -137,5 +124,10 @@ _start:
 
 .error_numero:
     mov rdi, msg_error_numero
+    call print_error
+    sys_exit 1
+
+.error_overflow:
+    mov rdi, msg_error_min
     call print_error
     sys_exit 1
