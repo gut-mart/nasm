@@ -8,7 +8,9 @@
 ;   Salida:  RAX = 0 éxito, RAX = -1 error de archivo o ancho no admitido
 ;            (ancho <= 0 o > BMP_ANCHO_MAX; en ese caso no se crea el archivo).
 ; SOPORTE bpp: lee ScreenInfo.bpp y recorre el framebuffer con el tamaño real
-;   de píxel (2/3/4 bytes). A 32/24 bpp copia B,G,R directos; a 16 bpp
+;   de píxel (2/3/4 bytes). A 32/24 bpp copia el byte de cada canal desde
+;   la posición que indican los offsets de ScreenInfo (se asumen canales de
+;   8 bits alineados a byte: XRGB, BGRX, RGB888...); a 16 bpp
 ;   desempaqueta cada canal con los offsets y longitudes de ScreenInfo
 ;   (RGB565 o similar) y lo expande a 8 bits replicando los bits altos
 ;   (0b11111 → 0xFF, para que el blanco sature de verdad).
@@ -25,6 +27,13 @@
 ;                escribía fuera del buffer: corrupción silenciosa a 2560 px y
 ;                SIGSEGV a 3840 px. Ahora se reserva en la pila con el tamaño
 ;                real de la fila BMP, y el ancho se valida contra BMP_ANCHO_MAX.
+; CORRECCIÓN v7: (a) a 24/32 bpp se copiaban los bytes 0,1,2 del píxel como
+;                B,G,R sin mirar los offsets de canal: en un framebuffer con el
+;                rojo en el byte 0 la captura salía con rojo y azul cambiados.
+;                (b) tras escribir cada fila solo se comprobaba `rax < 0`: una
+;                escritura corta (disco lleno) se daba por buena y el BMP
+;                quedaba truncado con resultado 0. Ahora se exige que se
+;                escriban todos los bytes de la fila.
 ; ==============================================================================
 
 %include "lib/constants.inc"
@@ -66,6 +75,8 @@ section .text
 ;   [rbp - 80] = puntero al buffer de fila (qword, reservado en la pila)
 ;   R10D = fila actual
 ;   R11  = contador píxeles / padding
+;   R8, R9, RCX = byte del píxel donde están B, G y R (solo a 24/32 bpp;
+;                 se recalculan en cada fila porque syscall destruye RCX)
 ; ------------------------------------------------------------------------------
 lib_bmp_write:
     push rbp
@@ -174,37 +185,45 @@ lib_bmp_write:
 
     ; Despacho por bytes por píxel (una vez por fila)
     mov rax, qword [rbp - 72]
+    cmp eax, 2
+    je .pix16
+
+    ; 24/32 bpp: byte de cada canal dentro del píxel = offset / 8
+    mov r8d, dword [r12 + ScreenInfo.blue_off]
+    shr r8d, 3
+    mov r9d, dword [r12 + ScreenInfo.green_off]
+    shr r9d, 3
+    mov ecx, dword [r12 + ScreenInfo.red_off]
+    shr ecx, 3
     cmp eax, 4
     je .pix32
-    cmp eax, 3
-    je .pix24
-    jmp .pix16
+    jmp .pix24
 
-    ; --- 32 bpp: copiar B,G,R y saltar el byte de relleno ---
+    ; --- 32 bpp: copiar B,G,R (según offsets) y saltar el byte de relleno ---
 .pix32:
     test r11d, r11d
     jz .pixeles_fin
-    mov al, byte [rbx + 0]
-    mov byte [rdi + 0], al
-    mov al, byte [rbx + 1]
-    mov byte [rdi + 1], al
-    mov al, byte [rbx + 2]
-    mov byte [rdi + 2], al
+    mov al, byte [rbx + r8]
+    mov byte [rdi + 0], al          ; B
+    mov al, byte [rbx + r9]
+    mov byte [rdi + 1], al          ; G
+    mov al, byte [rbx + rcx]
+    mov byte [rdi + 2], al          ; R
     add rbx, 4
     add rdi, 3
     dec r11d
     jmp .pix32
 
-    ; --- 24 bpp: copiar B,G,R directos ---
+    ; --- 24 bpp: copiar B,G,R (según offsets) ---
 .pix24:
     test r11d, r11d
     jz .pixeles_fin
-    mov al, byte [rbx + 0]
-    mov byte [rdi + 0], al
-    mov al, byte [rbx + 1]
-    mov byte [rdi + 1], al
-    mov al, byte [rbx + 2]
-    mov byte [rdi + 2], al
+    mov al, byte [rbx + r8]
+    mov byte [rdi + 0], al          ; B
+    mov al, byte [rbx + r9]
+    mov byte [rdi + 1], al          ; G
+    mov al, byte [rbx + rcx]
+    mov byte [rdi + 2], al          ; R
     add rbx, 3
     add rdi, 3
     dec r11d
@@ -257,8 +276,8 @@ lib_bmp_write:
     mov rdx, qword [rbp - 56]
     mov rax, SYS_WRITE
     syscall
-    cmp rax, 0
-    jl .error_close
+    cmp rax, qword [rbp - 56]       ; error (-errno) o escritura corta
+    jne .error_close
 
     inc r10d
     jmp .bucle_filas

@@ -9,7 +9,8 @@
 ;            EDX = CY (centro Y)
 ;            ECX = Radio
 ;            R8D = Color (32 bits, ya empaquetado para el hardware)
-;   Salida:  Sin valor de retorno.
+;   Salida:  EAX = 1 si se pintó al menos un píxel, 0 si ninguno cayó dentro
+;                  de la pantalla (p. ej. un círculo que la rodea entera).
 ; NOTA: Este fast SÍ altera CF (cmp del algoritmo de punto medio). La capa
 ;       cval debe delegar con opción B: call + clc + ret (NORMAS sección 7).
 ; SOPORTE bpp: hereda el de lib_draw_pixelfast (16/24/32 bpp) a través de
@@ -24,6 +25,7 @@
 ;   R15D     = x  (0..radio)
 ;   [rbp-48] = y  (radio..0, qword)
 ;   [rbp-56] = d  (decision parameter, qword)
+;   [rbp-64] = 1 si algún píxel cayó dentro de la pantalla (dword)
 ; ==============================================================================
 
 %include "lib/graph/core/lib_fb_core.inc"
@@ -40,6 +42,7 @@ section .text
 ; Dibuja el píxel en coordenadas absolutas (ax_val, ay_val).
 ; ax_val y ay_val son registros de 32 bits con las coordenadas ya calculadas.
 ; Tras la llamada, RBX R12 R13 R14 R15 y la pila local están preservados.
+; Anota en [rbp-64] si el píxel se llegó a pintar.
 ; ------------------------------------------------------------------------------
 %macro pixel_en 2
     mov rdi, rbx
@@ -47,6 +50,9 @@ section .text
     mov edx, %2
     mov ecx, r14d
     call lib_draw_pixelcval
+    jc %%fuera                  ; CF=1: el píxel cae fuera, no cuenta
+    mov dword [rbp - 64], 1
+%%fuera:
 %endmacro
 
 lib_draw_circlefast:
@@ -57,7 +63,8 @@ lib_draw_circlefast:
     push r13
     push r14
     push r15
-    sub rsp, 16             ; [rbp-48]=y, [rbp-56]=d
+    sub rsp, 32             ; [rbp-48]=y, [rbp-56]=d, [rbp-64]=pintado
+    mov dword [rbp - 64], 0
 
     mov rbx, rdi
     mov r12d, esi
@@ -198,7 +205,8 @@ lib_draw_circlefast:
     jmp .bucle
 
 .fin:
-    add rsp, 16
+    mov eax, dword [rbp - 64]   ; EAX = 1 si se pintó algo
+    add rsp, 32
     pop r15
     pop r14
     pop r13

@@ -198,6 +198,10 @@ La estructura `ScreenInfo` y su tamaño están en `lib/graph/core/lib_fb_core.in
 RDI=ScreenInfo, ESI=color 0xRRGGBB → EAX=color empaquetado para el hardware.
 ```
 
+Cada canal de 8 bits se ajusta a la longitud real del modo (0 a 16 bits): se
+trunca si el canal es más corto (RGB565) y se amplía replicando los bits altos
+si es más largo (10 bits por canal a 32 bpp). Destruye ECX, EDX, R8D, R9D y R10D.
+
 Usa los offsets **y las longitudes** de canal de `ScreenInfo`: cada canal de
 8 bits se trunca a su longitud real antes de colocarse en su offset. Con
 canales de 8 bits (24/32 bpp) el resultado es la identidad; a 16 bpp produce
@@ -234,6 +238,11 @@ viene de muy lejos puede desviarse 1 o 2 píxeles de la recta ideal.
 motor recorre un octante completo (~0,7·R pasos) aunque el círculo no sea
 visible, y sin tope un radio enorme tardaba minutos.
 
+`lib_draw_circlefast` devuelve en EAX si pintó algún píxel (1) o ninguno (0),
+y `lib_draw_circlecval` lo traduce a CF: devuelve CF=1 también cuando la caja
+delimitadora toca la pantalla pero la circunferencia no (un círculo que rodea
+la pantalla entera, o con la pantalla en una esquina de su caja).
+
 **Profundidad de color (bpp):** las primitivas leen `ScreenInfo.bpp` y soportan
 16, 24 y 32 bpp. El color que reciben es el **patrón de bits nativo del
 framebuffer**, no un RGB abstracto:
@@ -259,6 +268,11 @@ RAX=0 si éxito, RAX=-1 si error de archivo o ancho no admitido.
 El buffer de fila se reserva en la pila con el tamaño real de la fila BMP, así
 que no hay un límite fijo de 1920 px. El ancho admitido es de 1 a 16384 px
 (`BMP_ANCHO_MAX`); fuera de ese rango devuelve -1 sin crear el archivo.
+
+A 24/32 bpp el byte de cada canal se toma de los offsets de `ScreenInfo`
+(se asumen canales de 8 bits alineados a byte), así que el BMP sale bien tanto
+con el azul en el byte 0 como con el rojo. Si una fila no se escribe entera
+(disco lleno) devuelve -1: el archivo queda truncado y no debe usarse.
 
 Soporta framebuffers de 16, 24 y 32 bpp: recorre cada fila desde
 `ptr_mem + fila*pitch` (respeta el padding de fila) y lee 2/3/4 bytes por

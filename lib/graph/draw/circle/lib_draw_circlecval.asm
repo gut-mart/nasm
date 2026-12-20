@@ -11,11 +11,19 @@
 ;            R8D = Color
 ;   Salida:  CF = 0 si se dibujó algo (círculo total o parcialmente visible).
 ;            CF = 1 si no se dibujó nada: círculo completamente fuera de
-;                   pantalla, o radio no válido (<= 0 o > CIRCLE_RADIO_MAX).
+;                   pantalla, radio no válido (<= 0 o > CIRCLE_RADIO_MAX), o
+;                   circunferencia que no toca ningún píxel visible (p. ej.
+;                   un círculo que rodea la pantalla entera).
 ; CLIPPING:
 ;   Comprueba la caja delimitadora [CX-R, CX+R] x [CY-R, CY+R] contra los
 ;   límites de la pantalla. Si la caja entera está fuera → CF=1.
 ;   El clipping píxel a píxel lo hace lib_draw_pixelcval dentro del motor.
+;   Que la caja toque la pantalla no garantiza que la circunferencia lo haga
+;   (la pantalla puede quedar dentro del círculo, o en una esquina de la
+;   caja): el motor devuelve en EAX si pintó algún píxel y de ahí sale el CF.
+; CORRECCIÓN: antes se devolvía CF=0 siempre que la caja tocaba la pantalla,
+;   aunque no se hubiera pintado nada (draw_circle 640 400 5000 informaba
+;   «dibujado correctamente»).
 ;
 ; LÍMITE DE RADIO:
 ;   El motor recorre un octante: ~0,7 * R pasos con 8 píxeles cada uno, sea
@@ -106,7 +114,13 @@ lib_draw_circlecval:
     ; DELEGACIÓN (OPCIÓN B): lib_draw_circlefast usa cmp (punto medio), que
     ; altera CF. Un clc previo al tail-call se perdería (NORMAS sección 7).
     call lib_draw_circlefast
+    test eax, eax           ; EAX = 0: ningún píxel cayó dentro de la pantalla
+    jz .nada_pintado
     clc
+    ret
+
+.nada_pintado:
+    stc
     ret
 
 .rechazar:

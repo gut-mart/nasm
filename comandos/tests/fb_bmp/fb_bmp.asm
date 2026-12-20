@@ -70,6 +70,7 @@ section .data
     t_b8 db 'bmp ancho 20000: devuelve -1', 0
     t_b9 db 'bmp ancho 20000: no crea el archivo', 0
     t_b10 db 'bmp ancho 0: devuelve -1', 0
+    t_b11 db 'bmp con rojo en el byte 0 (RGBX): sale B,G,R igualmente', 0
 
     t_m1 db 'fb_map con size_mem=0: devuelve -1', 0
 
@@ -242,6 +243,35 @@ _start:
     mov rdi, t_b10
     call .imprimir
     sys_unlink ruta_no
+
+    ; --- Canales en otro orden: rojo en el byte 0, azul en el byte 2 ---
+    ; El píxel 0x00332211 en memoria es 11,22,33,00 = R,G,B,X. El BMP debe
+    ; llevar B,G,R = 33,22,11. Antes se copiaban los bytes 0,1,2 tal cual y
+    ; la captura salía con rojo y azul cambiados.
+    call .preparar
+    mov dword [sinfo + ScreenInfo.red_off], 0
+    mov dword [sinfo + ScreenInfo.blue_off], 16
+    mov dword [fbuf + 0], 0x00332211
+    lea rdi, [sinfo]
+    lea rsi, [ruta_ok]
+    call lib_bmp_write
+    mov r12, rax                       ; 0 si escribió bien
+    mov dword [leido + 54], 0
+    sys_open ruta_ok, O_RDONLY, 0
+    cmp rax, 0
+    jl .b11_sin_archivo
+    mov rbx, rax
+    sys_read rbx, leido, TAM_LECTURA
+    sys_close rbx
+.b11_sin_archivo:
+    mov eax, dword [leido + 54]
+    and eax, 0x00FFFFFF
+    xor eax, 0x00112233                ; en archivo: 33,22,11
+    or rax, r12
+    call .registrar
+    mov rdi, t_b11
+    call .imprimir
+    sys_unlink ruta_ok
 
     ; =========================================================================
     ; fb_map — un mmap fallido debe devolver -1

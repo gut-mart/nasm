@@ -83,6 +83,8 @@ section .data
     t_p4 db 'pack 16bpp: rojo 0xFF0000 -> 0xF800 (RGB565)', 0
     t_p5 db 'pack 16bpp: 0xFF8040 -> 0xFC08 (trunca 8->5/6/5)', 0
     t_p6 db 'pack+pixel 16bpp: verde 0x00FF00 -> word 0x07E0', 0
+    t_p7 db 'pack 32bpp canales de 10 bits: blanco -> 0x3FFFFFFF', 0
+    t_p8 db 'pack 32bpp canales de 10 bits: 0x800000 -> 0x20200000', 0
 
     ; --- Descripciones: cval (CF) ---
     t_c1 db 'pixelcval dentro   CF=0', 0
@@ -113,6 +115,8 @@ section .data
     t_k1 db 'circlecval radio 2000000000: CF=1, nada escrito', 0
     t_k2 db 'circlecval radio maximo+1: CF=1, nada escrito', 0
     t_k3 db 'circlecval radio maximo (2^20): CF=0, arco en la columna 4', 0
+    t_k4 db 'circlecval que rodea la pantalla: CF=1, nada escrito', 0
+    t_k5 db 'circlecval con la pantalla en la esquina de su caja: CF=1', 0
 
 section .bss
     fallos resd 1
@@ -410,6 +414,34 @@ _start:
     cmp word [fbuf + 24], 0x07E0
     call .registrar
     mov rdi, t_p6
+    call .imprimir
+
+    ; p7/p8: canales de MÁS de 8 bits (XRGB2101010: 10 bits en 20/10/0).
+    ; Antes `8 - len` salía negativo y el canal quedaba a 0 (todo negro).
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    mov dword [sinfo + ScreenInfo.red_off], 20
+    mov dword [sinfo + ScreenInfo.green_off], 10
+    mov dword [sinfo + ScreenInfo.blue_off], 0
+    mov dword [sinfo + ScreenInfo.red_len], 10
+    mov dword [sinfo + ScreenInfo.green_len], 10
+    mov dword [sinfo + ScreenInfo.blue_len], 10
+    lea rdi, [sinfo]
+    mov esi, 0x00FFFFFF
+    call lib_color_pack
+    cmp eax, 0x3FFFFFFF                ; los tres canales saturados
+    call .registrar
+    mov rdi, t_p7
+    call .imprimir
+
+    ; 0x80 → 10 bits replicando los bits altos: 0x80<<2 | 0x80>>6 = 0x202
+    lea rdi, [sinfo]
+    mov esi, 0x00800000
+    call lib_color_pack
+    cmp eax, 0x20200000
+    call .registrar
+    mov rdi, t_p8
     call .imprimir
 
     ; =========================================================================
@@ -787,6 +819,35 @@ _start:
     or eax, edx
     call .registrar
     mov rdi, t_k3
+    call .imprimir
+
+    ; k4: la pantalla (8x4) queda DENTRO del círculo: la caja delimitadora la
+    ; cubre, pero la circunferencia no toca ningún píxel → CF=1.
+    ; Antes devolvía CF=0 («dibujado correctamente») sin pintar nada.
+    mov edi, 32
+    mov esi, PITCH32
+    call .preparar
+    lea rdi, [sinfo]
+    mov esi, 4
+    mov edx, 2
+    mov ecx, 100
+    mov r8d, 0x11223344
+    call lib_draw_circlecval
+    call .rechazado_e_intacto
+    mov rdi, t_k4
+    call .imprimir
+
+    ; k5: la pantalla cae en la esquina de la caja delimitadora, fuera del
+    ; círculo (centro (-70,-70), radio 80: la caja llega hasta (10,10), pero
+    ; el punto más cercano de la circunferencia queda a ~19 px de (0,0)).
+    lea rdi, [sinfo]
+    mov esi, -70
+    mov edx, -70
+    mov ecx, 80
+    mov r8d, 0x11223344
+    call lib_draw_circlecval
+    call .rechazado_e_intacto
+    mov rdi, t_k5
     call .imprimir
 
     ; =========================================================================
